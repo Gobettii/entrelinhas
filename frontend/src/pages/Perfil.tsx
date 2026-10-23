@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useSessao } from "../contexts/SessaoContext";
 import { useClientes } from "../contexts/ClientesContext";
-import { usePedidos } from "../contexts/PedidoContext";
+import { listarPedidos } from "../services/pedidos";
+import type { Pedido } from "../types/Pedido";
 import { useNavigate, Link } from "react-router-dom";
 import { useSnackbar } from "notistack";
 import Box from "@mui/material/Box";
@@ -32,7 +33,6 @@ const enderecoVazio = {
 export default function Perfil() {
   const { usuarioAtual, entrar, sair } = useSessao();
   const { atualizarCliente, inativarCliente, adicionarEndereco } = useClientes();
-  const { pedidos } = usePedidos();
   const navigate = useNavigate();
   const { enqueueSnackbar } = useSnackbar();
 
@@ -40,13 +40,19 @@ export default function Perfil() {
   const [novoEndereco, setNovoEndereco] = useState(enderecoVazio);
   const [mostrarFormulario, setMostrarFormulario] = useState(false);
   const [dialogAberto, setDialogAberto] = useState(false);
+  const [meusPedidos, setMeusPedidos] = useState<Pedido[]>([]);
+
+  // Consulta dos pedidos do cliente e seus status
+  useEffect(() => {
+    if (usuarioAtual) {
+      listarPedidos({ clienteId: usuarioAtual.id }).then(setMeusPedidos).catch(() => setMeusPedidos([]));
+    }
+  }, [usuarioAtual?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!usuarioAtual) {
     navigate("/entrar");
     return null;
   }
-
-  const meusPedidos = pedidos.filter((p) => p.clienteId === usuarioAtual.id);
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
     setNovoEndereco({ ...novoEndereco, [e.target.name]: e.target.value });
@@ -91,7 +97,7 @@ export default function Perfil() {
         sx={{ marginBottom: 3, borderBottom: "1px solid", borderColor: "divider" }}
       >
         <Tab label="Minhas informações" />
-        <Tab label={`Meus Pedidos ${meusPedidos.length > 0 ? `(${meusPedidos.length})` : ""}`} />
+        <Tab label={`Meus Pedidos ${meusPedidos.length > 0 ? `(${meusPedidos.length})` : ""}`} data-testid="aba-meus-pedidos" />
       </Tabs>
 
       {aba === 0 && (

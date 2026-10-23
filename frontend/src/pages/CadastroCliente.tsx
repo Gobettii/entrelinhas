@@ -54,7 +54,17 @@ export default function CadastroCliente() {
   const [enderecos, setEnderecos] = useState<Endereco[]>([]);
   const [cartoes, setCartoes] = useState<Cartao[]>([]);
 
+  // Cadastro novo: começa vazio uma única vez (recarregar a lista de clientes não pode apagar o que já foi digitado)
   useEffect(() => {
+    if (id) return;
+    setCliente(clienteVazio);
+    setEnderecos([]);
+    setCartoes([]);
+  }, [id]);
+
+  // Edição: preenche com o cliente assim que a lista estiver carregada
+  useEffect(() => {
+    if (!id) return;
     const encontrado = clientes.find((c) => c.id === id);
     setCliente(encontrado || clienteVazio);
     setEnderecos(encontrado ? encontrado.enderecos : []);

@@ -82,7 +82,7 @@ export default function NavBar() {
                   <ListItemIcon><PersonIcon fontSize="small" /></ListItemIcon>
                   Meu Perfil
                 </MenuItem>
-                <MenuItem onClick={handleSair}>
+                <MenuItem onClick={handleSair} data-testid="menu-item-sair">
                   <ListItemIcon><LogoutIcon fontSize="small" /></ListItemIcon>
                   Sair
                 </MenuItem>

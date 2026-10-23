@@ -29,6 +29,8 @@ builder.Services.AddScoped<IClienteService, ClienteService>();
 builder.Services.AddScoped<ILivroService, LivroService>();
 builder.Services.AddScoped<ICupomService, CupomService>();
 builder.Services.AddScoped<IPedidoService, PedidoService>();
+builder.Services.AddScoped<ITrocaService, TrocaService>();
+builder.Services.AddScoped<INotificacaoService, NotificacaoService>();
 
 var app = builder.Build();
 

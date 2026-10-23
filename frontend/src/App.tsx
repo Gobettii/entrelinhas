@@ -22,6 +22,7 @@ import { Box } from '@mui/material'
 import Home from './pages/Home'
 import LivroDetalhe from './pages/LivroDetalhe'
 import ConfirmacaoPedido from './pages/ConfirmacaoPedido'
+import AdminTrocas from './pages/AdminTrocas'
 
 function App() {
     const { usuarioAtual } = useSessao();
@@ -35,6 +36,7 @@ function App() {
         <Route path="/clientes/:id/pedidos" element={<RotaAdmin><PedidosDoCliente /></RotaAdmin>} />
         <Route path="/admin/cupons" element={<RotaAdmin><GerenciarCupons /></RotaAdmin>} />
         <Route path="/admin/pedidos" element={<RotaAdmin><PainelAdmin /></RotaAdmin>} />
+        <Route path="/admin/trocas" element={<RotaAdmin><AdminTrocas /></RotaAdmin>} />
         <Route path="/cupons" element={<RotaProtegida><Cupons /></RotaProtegida>} />
         <Route path="/checkout/pagamento" element={<RotaProtegida><Pagamento /></RotaProtegida>} />
         <Route path="/checkout/confirmacao" element={<RotaProtegida><ConfirmacaoPedido /></RotaProtegida>} />

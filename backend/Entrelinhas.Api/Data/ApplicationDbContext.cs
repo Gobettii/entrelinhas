@@ -26,6 +26,9 @@ public class ApplicationDbContext : DbContext
     public DbSet<ItemPedido> ItensPedido { get; set; } = null!;
     public DbSet<PagamentoPedido> PagamentosPedido { get; set; } = null!;
     public DbSet<HistoricoStatusPedido> HistoricosStatusPedido { get; set; } = null!;
+    public DbSet<PedidoTroca> PedidosTroca { get; set; } = null!;
+    public DbSet<ItemTroca> ItensTroca { get; set; } = null!;
+    public DbSet<Notificacao> Notificacoes { get; set; } = null!;
     public DbSet<LogOperacao> LogsOperacao { get; set; } = null!;
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -44,6 +47,11 @@ public class ApplicationDbContext : DbContext
             .HasOne(p => p.CupomTrocaGerado)
             .WithMany()
             .HasForeignKey(p => p.CupomTrocaGeradoId);
+        modelBuilder.Entity<PedidoTroca>()
+            .HasOne(t => t.CupomGerado)
+            .WithMany()
+            .HasForeignKey(t => t.CupomGeradoId);
+        modelBuilder.Entity<Notificacao>().HasIndex(n => n.ClienteId);
     }
 
     // RNF0012 - registra data, hora, usuário e dados de toda inserção/alteração

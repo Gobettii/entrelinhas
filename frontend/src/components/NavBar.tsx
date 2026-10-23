@@ -13,6 +13,7 @@ import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
 import { Link, useNavigate } from 'react-router-dom';
 import { useSessao } from '../contexts/SessaoContext';
 import logo from '../assets/entrelinhas-logo-1.png';
+import SinoNotificacoes from './SinoNotificacoes';
 
 export default function NavBar() {
   const { usuarioAtual, sair } = useSessao();
@@ -53,13 +54,15 @@ export default function NavBar() {
             usuarioAtual.admin ? (
               <>
                 <Button color="inherit" component={Link} to="/admin/pedidos">Pedidos</Button>
+                <Button color="inherit" component={Link} to="/admin/trocas" data-testid="link-nav-trocas">Trocas</Button>
                 <Button color="inherit" component={Link} to="/clientes" data-testid="link-nav-clientes">Clientes</Button>
                 <Button color="inherit" component={Link} to="/admin/analise">Análise</Button>
                 <Button color="inherit" component={Link} to="/admin/cupons">Cupons</Button>
               </>
             ) : (
               <>
-                <Button color="inherit" component={Link} to="/cupons">Cupons</Button>
+                <SinoNotificacoes clienteId={usuarioAtual.id} />
+                <Button color="inherit" component={Link} to="/cupons" data-testid="link-nav-cupons">Cupons</Button>
                 <Button color="inherit" component={Link} to="/" data-testid="link-nav-catalogo">Catálogo</Button>
                 <Button color="inherit" component={Link} to="/carrinho" data-testid="link-nav-carrinho">Carrinho</Button>
               </>

@@ -359,6 +359,35 @@ namespace Entrelinhas.Api.Migrations
                     b.ToTable("ItensPedido");
                 });
 
+            modelBuilder.Entity("Entrelinhas.Api.Models.ItemTroca", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("LivroId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("PedidoTrocaId")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("PrecoUnitario")
+                        .HasColumnType("numeric");
+
+                    b.Property<int>("Quantidade")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LivroId");
+
+                    b.HasIndex("PedidoTrocaId");
+
+                    b.ToTable("ItensTroca");
+                });
+
             modelBuilder.Entity("Entrelinhas.Api.Models.Livro", b =>
                 {
                     b.Property<int>("Id")
@@ -478,6 +507,34 @@ namespace Entrelinhas.Api.Migrations
                     b.ToTable("LogsOperacao");
                 });
 
+            modelBuilder.Entity("Entrelinhas.Api.Models.Notificacao", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ClienteId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("DataCriacao")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("Lida")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Mensagem")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClienteId");
+
+                    b.ToTable("Notificacoes");
+                });
+
             modelBuilder.Entity("Entrelinhas.Api.Models.PagamentoPedido", b =>
                 {
                     b.Property<int>("Id")
@@ -544,6 +601,48 @@ namespace Entrelinhas.Api.Migrations
                     b.ToTable("Pedidos");
                 });
 
+            modelBuilder.Entity("Entrelinhas.Api.Models.PedidoTroca", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ClienteId")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("CupomGeradoId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("DataSolicitacao")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Motivo")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("PedidoId")
+                        .HasColumnType("integer");
+
+                    b.Property<bool?>("RetornaEstoque")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Tipo")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CupomGeradoId");
+
+                    b.HasIndex("PedidoId");
+
+                    b.ToTable("PedidosTroca");
+                });
+
             modelBuilder.Entity("Entrelinhas.Api.Models.CartaoCredito", b =>
                 {
                     b.HasOne("Entrelinhas.Api.Models.Cliente", "Cliente")
@@ -597,6 +696,23 @@ namespace Entrelinhas.Api.Migrations
                     b.HasOne("Entrelinhas.Api.Models.Pedido", null)
                         .WithMany("Itens")
                         .HasForeignKey("PedidoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Livro");
+                });
+
+            modelBuilder.Entity("Entrelinhas.Api.Models.ItemTroca", b =>
+                {
+                    b.HasOne("Entrelinhas.Api.Models.Livro", "Livro")
+                        .WithMany()
+                        .HasForeignKey("LivroId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Entrelinhas.Api.Models.PedidoTroca", null)
+                        .WithMany("Itens")
+                        .HasForeignKey("PedidoTrocaId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
@@ -700,6 +816,23 @@ namespace Entrelinhas.Api.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Entrelinhas.Api.Models.PedidoTroca", b =>
+                {
+                    b.HasOne("Entrelinhas.Api.Models.Cupom", "CupomGerado")
+                        .WithMany()
+                        .HasForeignKey("CupomGeradoId");
+
+                    b.HasOne("Entrelinhas.Api.Models.Pedido", "Pedido")
+                        .WithMany()
+                        .HasForeignKey("PedidoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("CupomGerado");
+
+                    b.Navigation("Pedido");
+                });
+
             modelBuilder.Entity("Entrelinhas.Api.Models.Cliente", b =>
                 {
                     b.Navigation("Cartoes");
@@ -714,6 +847,11 @@ namespace Entrelinhas.Api.Migrations
                     b.Navigation("Itens");
 
                     b.Navigation("Pagamentos");
+                });
+
+            modelBuilder.Entity("Entrelinhas.Api.Models.PedidoTroca", b =>
+                {
+                    b.Navigation("Itens");
                 });
 #pragma warning restore 612, 618
         }

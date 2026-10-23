@@ -43,9 +43,16 @@ public class ClientesController : ControllerBase
             return NotFound();
         }
 
-        await _clienteService.AtualizarAsync(clienteAtualizado, id);
+        try
+        {
+            await _clienteService.AtualizarAsync(clienteAtualizado, id);
+        }
+        catch (ValidacaoException ex)
+        {
+            return BadRequest(ex.Message);
+        }
 
-        return Ok(clienteExistente);    
+        return Ok(clienteExistente);
     }   
 
     [HttpPatch("{id}/inativar")]

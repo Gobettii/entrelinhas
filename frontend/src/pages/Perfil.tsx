@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 import { useSessao } from "../contexts/SessaoContext";
 import { useClientes } from "../contexts/ClientesContext";
 import { listarPedidos } from "../services/pedidos";
+import { listarTrocas } from "../services/trocas";
 import type { Pedido } from "../types/Pedido";
+import type { Troca } from "../types/Troca";
 import { useNavigate, Link } from "react-router-dom";
 import { useSnackbar } from "notistack";
 import Box from "@mui/material/Box";
@@ -41,13 +43,16 @@ export default function Perfil() {
   const [mostrarFormulario, setMostrarFormulario] = useState(false);
   const [dialogAberto, setDialogAberto] = useState(false);
   const [meusPedidos, setMeusPedidos] = useState<Pedido[]>([]);
+  const [minhasTrocas, setMinhasTrocas] = useState<Troca[]>([]);
 
-  // Consulta dos pedidos do cliente e seus status
-  useEffect(() => {
-    if (usuarioAtual) {
-      listarPedidos({ clienteId: usuarioAtual.id }).then(setMeusPedidos).catch(() => setMeusPedidos([]));
-    }
-  }, [usuarioAtual?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Consulta dos pedidos do cliente, seus status e as trocas solicitadas
+  function carregarPedidos() {
+    if (!usuarioAtual) return;
+    listarPedidos({ clienteId: usuarioAtual.id }).then(setMeusPedidos).catch(() => setMeusPedidos([]));
+    listarTrocas({ clienteId: usuarioAtual.id }).then(setMinhasTrocas).catch(() => setMinhasTrocas([]));
+  }
+
+  useEffect(carregarPedidos, [usuarioAtual?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!usuarioAtual) {
     navigate("/entrar");
@@ -194,7 +199,15 @@ export default function Perfil() {
           {meusPedidos.length === 0 ? (
             <Typography color="text.secondary">Você ainda não fez nenhum pedido.</Typography>
           ) : (
-            meusPedidos.map((pedido) => <MeuPedidoCard key={pedido.id} pedido={pedido} />)
+            meusPedidos.map((pedido) => (
+              <MeuPedidoCard
+                key={pedido.id}
+                pedido={pedido}
+                trocas={minhasTrocas.filter((t) => t.pedidoId === pedido.id)}
+                podeSolicitarTroca
+                onTrocaSolicitada={carregarPedidos}
+              />
+            ))
           )}
         </Box>
       )}

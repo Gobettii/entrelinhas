@@ -330,6 +330,39 @@ namespace Entrelinhas.Api.Migrations
                     b.ToTable("HistoricosStatusPedido");
                 });
 
+            modelBuilder.Entity("Entrelinhas.Api.Models.ItemCarrinho", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ClienteId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("ExpiraEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("IncluidoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("LivroId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Quantidade")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClienteId", "LivroId")
+                        .IsUnique();
+
+                    b.HasIndex("LivroId", "ExpiraEm");
+
+                    b.ToTable("ItensCarrinho");
+                });
+
             modelBuilder.Entity("Entrelinhas.Api.Models.ItemPedido", b =>
                 {
                     b.Property<int>("Id")
@@ -683,6 +716,17 @@ namespace Entrelinhas.Api.Migrations
                         .HasForeignKey("PedidoId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Entrelinhas.Api.Models.ItemCarrinho", b =>
+                {
+                    b.HasOne("Entrelinhas.Api.Models.Livro", "Livro")
+                        .WithMany()
+                        .HasForeignKey("LivroId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Livro");
                 });
 
             modelBuilder.Entity("Entrelinhas.Api.Models.ItemPedido", b =>

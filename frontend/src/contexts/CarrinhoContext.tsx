@@ -1,85 +1,118 @@
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import type { CarrinhoItem } from "../types/Carrinho";
 import type { Livro } from "../types/Livro";
+import { api, mensagemDeErro } from "../services/api";
+import { useSessao } from "./SessaoContext";
+import { useLivros } from "./LivrosContext";
 
 interface CarrinhoContextType {
-  itens: CarrinhoItem[];
-  adicionarAoCarrinho: (livro: Livro, quantidade?: number) => string | null;
-  removerDoCarrinho: (livroId: number) => void;
-  atualizarQuantidade: (livroId: number, quantidade: number) => string | null;
+  itens: CarrinhoItem[];        // itens bloqueados (RN0044)
+  expirados: CarrinhoItem[];    // RNF0042: removidos pelo prazo, exibidos na listagem
+  expiraEm: string | null;      // fim do prazo dos itens bloqueados
+  avisoAntesMinutos: number;    // RN0044: janela do aviso antes de expirar
+  tempoBloqueioMinutos: number;
+  avisos: string[];             // RN0032: mudanças de estoque desde a inclusão
+  adicionarAoCarrinho: (livro: Livro, quantidade?: number) => Promise<string | null>;
+  removerDoCarrinho: (livroId: number) => Promise<void>;
+  atualizarQuantidade: (livroId: number, quantidade: number) => Promise<string | null>;
+  readicionar: (livroId: number) => Promise<string | null>;
+  recarregarCarrinho: () => Promise<void>;
   limparCarrinho: () => void;
   carrinhoVazio: () => boolean;
   obterTotalCarrinho: () => number;
   obterQuantidadeTotal: () => number;
 }
 
-const CarrinhoContext = createContext<CarrinhoContextType | null>(null);
-
-// RN0031 - não permite item indisponível nem quantidade acima do estoque
-function validarEstoque(livro: Livro, quantidadeDesejada: number): string | null {
-  const disponivel = livro.estoque ?? 0;
-  if (disponivel <= 0) {
-    return `O livro "${livro.titulo}" não está disponível em estoque.`;
-  }
-  if (quantidadeDesejada > disponivel) {
-    return `Quantidade acima do estoque disponível (${disponivel}) para "${livro.titulo}".`;
-  }
-  return null;
+interface ItemCarrinhoApi {
+  livroId: number;
+  titulo: string;
+  precoUnitario: number;
+  quantidade: number;
+  expirado: boolean;
 }
 
+interface CarrinhoApi {
+  itens: ItemCarrinhoApi[];
+  expiraEm: string | null;
+  tempoBloqueioMinutos: number;
+  avisoAntesMinutos: number;
+  avisos: string[];
+}
+
+const CarrinhoContext = createContext<CarrinhoContextType | null>(null);
+
+// Carrinho guardado no servidor: os itens ficam bloqueados por um prazo parametrizado (RN0044)
 export function CarrinhoProvider({ children }: { children: ReactNode }) {
-  const [itens, setItens] = useState<CarrinhoItem[]>([]);
+  const { usuarioAtual } = useSessao();
+  const { livros } = useLivros();
+  const [carrinho, setCarrinho] = useState<CarrinhoApi | null>(null);
+
+  const clienteId = usuarioAtual?.id;
+
+  // Usa os dados do catálogo (capa, preço) quando o livro está carregado
+  function paraItem(item: ItemCarrinhoApi): CarrinhoItem {
+    const doCatalogo = livros.find((l) => l.id === item.livroId);
+    const livro: Livro = doCatalogo ?? ({ id: item.livroId, titulo: item.titulo, preco: item.precoUnitario } as Livro);
+    return { livro: { ...livro, preco: item.precoUnitario }, quantidade: item.quantidade };
+  }
+
+  async function executar(chamada: () => Promise<{ data: CarrinhoApi }>): Promise<string | null> {
+    try {
+      const { data } = await chamada();
+      setCarrinho(data);
+      return null;
+    } catch (err) {
+      return mensagemDeErro(err);
+    }
+  }
+
+  async function recarregarCarrinho() {
+    if (!clienteId) {
+      setCarrinho(null);
+      return;
+    }
+    await executar(() => api.get(`/Carrinho/${clienteId}`));
+  }
+
+  useEffect(() => {
+    recarregarCarrinho();
+  }, [clienteId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Retorna null quando adicionou, ou a mensagem de erro quando a RN0031 impede
-  function adicionarAoCarrinho(livro: Livro, quantidade: number = 1): string | null {
+  async function adicionarAoCarrinho(livro: Livro, quantidade: number = 1): Promise<string | null> {
+    if (!clienteId) return "Entre na sua conta para adicionar itens ao carrinho.";
     if (!Number.isInteger(quantidade) || quantidade < 1) {
       return "A quantidade deve ser de pelo menos 1.";
     }
-
-    const jaExiste = itens.find((item) => item.livro.id === livro.id);
-    const quantidadeFinal = (jaExiste?.quantidade ?? 0) + quantidade;
-
-    const erro = validarEstoque(livro, quantidadeFinal);
-    if (erro) return erro;
-
-    if (jaExiste) {
-      setItens(
-        itens.map((item) =>
-          item.livro.id === livro.id ? { ...item, quantidade: quantidadeFinal } : item
-        )
-      );
-    } else {
-      setItens([...itens, { livro, quantidade }]);
-    }
-    return null;
+    return executar(() => api.post(`/Carrinho/${clienteId}/itens`, { livroId: livro.id, quantidade }));
   }
 
-  function removerDoCarrinho(livroId: number) {
-    setItens(itens.filter((item) => item.livro.id !== livroId));
+  async function removerDoCarrinho(livroId: number) {
+    if (!clienteId) return;
+    await executar(() => api.delete(`/Carrinho/${clienteId}/itens/${livroId}`));
   }
 
-  function atualizarQuantidade(livroId: number, quantidade: number): string | null {
-    const item = itens.find((i) => i.livro.id === livroId);
-    if (!item) return null;
-
-    if (quantidade <= 0) {
-      removerDoCarrinho(livroId);
-      return null;
-    }
-
-    const erro = validarEstoque(item.livro, quantidade);
-    if (erro) return erro;
-
-    setItens(itens.map((i) => (i.livro.id === livroId ? { ...i, quantidade } : i)));
-    return null;
+  async function atualizarQuantidade(livroId: number, quantidade: number): Promise<string | null> {
+    if (!clienteId) return null;
+    return executar(() => api.put(`/Carrinho/${clienteId}/itens/${livroId}`, { quantidade }));
   }
 
+  // RNF0042: adicionar novamente um item removido pelo prazo
+  async function readicionar(livroId: number): Promise<string | null> {
+    if (!clienteId) return null;
+    return executar(() => api.post(`/Carrinho/${clienteId}/itens/${livroId}/readicionar`));
+  }
+
+  // Depois de uma compra aprovada o servidor já retirou os livros comprados do carrinho
   function limparCarrinho() {
-    setItens([]);
+    recarregarCarrinho();
   }
+
+  const itens = (carrinho?.itens ?? []).filter((i) => !i.expirado).map(paraItem);
+  const expirados = (carrinho?.itens ?? []).filter((i) => i.expirado).map(paraItem);
 
   function carrinhoVazio() {
-    return itens.length === 0;
+    return itens.length === 0 && expirados.length === 0;
   }
 
   function obterTotalCarrinho() {
@@ -93,7 +126,13 @@ export function CarrinhoProvider({ children }: { children: ReactNode }) {
   return (
     <CarrinhoContext.Provider
       value={{
-        itens, adicionarAoCarrinho, removerDoCarrinho, atualizarQuantidade,
+        itens,
+        expirados,
+        expiraEm: carrinho?.expiraEm ?? null,
+        avisoAntesMinutos: carrinho?.avisoAntesMinutos ?? 5,
+        tempoBloqueioMinutos: carrinho?.tempoBloqueioMinutos ?? 0,
+        avisos: carrinho?.avisos ?? [],
+        adicionarAoCarrinho, removerDoCarrinho, atualizarQuantidade, readicionar, recarregarCarrinho,
         limparCarrinho, carrinhoVazio, obterTotalCarrinho, obterQuantidadeTotal,
       }}
     >

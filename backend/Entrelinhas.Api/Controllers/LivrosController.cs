@@ -17,12 +17,12 @@ public class LivrosController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<IActionResult> Consultar() => Ok(await _service.ConsultarAsync());
+    public async Task<IActionResult> Consultar([FromQuery] int? clienteId) => Ok(await _service.ConsultarAsync(clienteId));
 
     [HttpGet("{id}")]
-    public async Task<IActionResult> ObterPorId(int id)
+    public async Task<IActionResult> ObterPorId(int id, [FromQuery] int? clienteId)
     {
-        var livro = await _service.ObterPorIdAsync(id);
+        var livro = await _service.ObterPorIdAsync(id, clienteId);
         return livro == null ? NotFound() : Ok(livro);
     }
 

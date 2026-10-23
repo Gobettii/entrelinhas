@@ -9,18 +9,20 @@ namespace Entrelinhas.Api.Services;
 public interface ILivroService
 {
     Task<LivroResponseDto> CriarAsync(LivroCreateDto dto);
-    Task<List<LivroResponseDto>> ConsultarAsync();
-    Task<LivroResponseDto?> ObterPorIdAsync(int id);
+    Task<List<LivroResponseDto>> ConsultarAsync(int? clienteId = null);
+    Task<LivroResponseDto?> ObterPorIdAsync(int id, int? clienteId = null);
     Task<LivroResponseDto> RegistrarEntradaAsync(int livroId, EntradaEstoqueDto dto);
 }
 
 public class LivroService : ILivroService
 {
     private readonly ApplicationDbContext _context;
+    private readonly IEstoqueService _estoque;
 
-    public LivroService(ApplicationDbContext context)
+    public LivroService(ApplicationDbContext context, IEstoqueService estoque)
     {
         _context = context;
+        _estoque = estoque;
     }
 
     // RF0011 / RN0011 - dados obrigatórios do livro
@@ -78,16 +80,20 @@ public class LivroService : ILivroService
         return ParaDto(livro);
     }
 
-    public async Task<List<LivroResponseDto>> ConsultarAsync()
+    // clienteId: o carrinho do próprio cliente não reduz a quantidade disponível para ele
+    public async Task<List<LivroResponseDto>> ConsultarAsync(int? clienteId = null)
     {
         var livros = await _context.Livros.OrderBy(l => l.Titulo).ToListAsync();
-        return livros.Select(ParaDto).ToList();
+        var disponivel = await _estoque.DisponivelAsync(livros.Select(l => l.Id), clienteId);
+        return livros.Select(l => ParaDto(l, disponivel.GetValueOrDefault(l.Id))).ToList();
     }
 
-    public async Task<LivroResponseDto?> ObterPorIdAsync(int id)
+    public async Task<LivroResponseDto?> ObterPorIdAsync(int id, int? clienteId = null)
     {
         var livro = await _context.Livros.FindAsync(id);
-        return livro == null ? null : ParaDto(livro);
+        if (livro == null) return null;
+        var disponivel = await _estoque.DisponivelAsync([livro.Id], clienteId);
+        return ParaDto(livro, disponivel.GetValueOrDefault(livro.Id));
     }
 
     // RF0051 / RN0050 / RN0061 / RN0062 / RF0052 / RN0051
@@ -125,10 +131,14 @@ public class LivroService : ILivroService
         livro.PrecoVenda = Math.Round(livro.ValorCustoMaximo * (1 + margem / 100m), 2);
 
         await _context.SaveChangesAsync();
-        return ParaDto(livro);
+        var disponivel = await _estoque.DisponivelAsync([livro.Id]);
+        return ParaDto(livro, disponivel.GetValueOrDefault(livro.Id));
     }
 
-    private static LivroResponseDto ParaDto(Livro l) => new()
+    // Livro recém-cadastrado: sem estoque e sem bloqueios
+    private static LivroResponseDto ParaDto(Livro l) => ParaDto(l, l.QuantidadeEstoque);
+
+    private static LivroResponseDto ParaDto(Livro l, int quantidadeDisponivel) => new()
     {
         Id = l.Id,
         Codigo = l.Codigo,
@@ -149,6 +159,7 @@ public class LivroService : ILivroService
         CodigoBarras = l.CodigoBarras,
         Ativo = l.Ativo,
         QuantidadeEstoque = l.QuantidadeEstoque,
+        QuantidadeDisponivel = quantidadeDisponivel,
         PrecoVenda = l.PrecoVenda
     };
 }

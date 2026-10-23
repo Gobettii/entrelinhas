@@ -1,0 +1,6 @@
+@Entrelinhas.Api_HostAddress = http://localhost:5128
+
+GET {{Entrelinhas.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

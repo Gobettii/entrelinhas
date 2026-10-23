@@ -1,60 +1,57 @@
-import type { CarrinhoItem } from "./Carrinho";
-import type { Endereco } from "./Endereco";
-import type { Cupom } from "./Cupom";
-
+// Pedido como devolvido pela API (PedidoResponseDto)
 
 export type StatusPedido =
-  | "EM_ABERTO" | "EM_PROCESSAMENTO" | "PAGAMENTO_REALIZADO" | "EM_TRANSITO"
-  | "ENTREGUE" | "CANCELADO" | "TROCA_SOLICITADA" | "TROCA_ACEITA"
-  | "TROCA_NEGADA" | "ITEM_ENVIADO" | "ITEM_RECEBIDO" | "TROCA_PROCESSADA";
+  | "EM PROCESSAMENTO" | "APROVADA" | "REPROVADA" | "EM TRANSPORTE" | "ENTREGUE";
 
-export interface Pedido {
-  id: string;
-  clienteId: string;
-  itens: CarrinhoItem[];
-  endereco: Endereco;
-  total: number;
-  status: StatusPedido;
-  dataCriacao: string;
-  recebimentoConfirmado: boolean;
-  motivoTroca?: string;
-  itemTrocaId?: number;
-  itemTrocaQuantidade?: number;
-  cartoesUsados: string[];
-  cuponsAplicados: Cupom[];
-  parcelas: number;
-  itemVoltouEstoque?: boolean;
+export const statusPedido: StatusPedido[] = [
+  "EM PROCESSAMENTO", "APROVADA", "REPROVADA", "EM TRANSPORTE", "ENTREGUE",
+];
+
+export interface ItemPedido {
+  livroId: number;
+  titulo: string;
+  quantidade: number;
+  precoUnitario: number;
 }
 
-export const statusLabels: Record<StatusPedido, string> = {
-  EM_ABERTO: "Em aberto", EM_PROCESSAMENTO: "Em processamento", PAGAMENTO_REALIZADO: "Pagamento realizado",
-  EM_TRANSITO: "Em trânsito", ENTREGUE: "Entregue", CANCELADO: "Cancelado",
-  TROCA_SOLICITADA: "Troca solicitada", TROCA_ACEITA: "Troca aceita", TROCA_NEGADA: "Troca negada",
-  ITEM_ENVIADO: "Item enviado para troca", ITEM_RECEBIDO: "Item recebido", TROCA_PROCESSADA: "Troca processada",
-};
+export interface PagamentoPedido {
+  tipo: string;
+  valor: number;
+  descricao: string;
+}
 
-export const proximosStatusAdmin: Record<StatusPedido, StatusPedido[]> = {
-  EM_ABERTO: ["EM_PROCESSAMENTO"],
-  EM_PROCESSAMENTO: ["PAGAMENTO_REALIZADO"],
-  PAGAMENTO_REALIZADO: ["EM_TRANSITO"],
-  EM_TRANSITO: ["ENTREGUE"],
-  ENTREGUE: [],
-  CANCELADO: [],
-  TROCA_SOLICITADA: ["TROCA_ACEITA", "TROCA_NEGADA"],
-  TROCA_ACEITA: [],
-  TROCA_NEGADA: [],
-  ITEM_ENVIADO: ["ITEM_RECEBIDO"],
-  ITEM_RECEBIDO: ["TROCA_PROCESSADA"],
-  TROCA_PROCESSADA: [],
-};
+export interface HistoricoStatus {
+  status: StatusPedido;
+  dataHora: string;
+  observacao: string;
+}
 
-export const statusAnterior: Partial<Record<StatusPedido, StatusPedido>> = {
-  EM_PROCESSAMENTO: "EM_ABERTO",
-  PAGAMENTO_REALIZADO: "EM_PROCESSAMENTO",
-  EM_TRANSITO: "PAGAMENTO_REALIZADO",
-  ENTREGUE: "EM_TRANSITO",
-  TROCA_ACEITA: "TROCA_SOLICITADA",
-  TROCA_NEGADA: "TROCA_SOLICITADA",
-  ITEM_RECEBIDO: "ITEM_ENVIADO",
-  TROCA_PROCESSADA: "ITEM_RECEBIDO",
-};
+export interface Pedido {
+  id: number;
+  clienteId: number;
+  clienteNome: string;
+  status: StatusPedido;
+  dataCriacao: string;
+  subtotal: number;
+  frete: number;
+  total: number;
+  enderecoEntrega: string;
+  itens: ItemPedido[];
+  pagamentos: PagamentoPedido[];
+  cupomTrocaGerado: { codigo: string; valor: number } | null;
+  historico: HistoricoStatus[];
+}
+
+export function corDoStatus(status: StatusPedido): "default" | "primary" | "success" | "error" | "info" {
+  switch (status) {
+    case "APROVADA": return "success";
+    case "REPROVADA": return "error";
+    case "EM TRANSPORTE": return "info";
+    case "ENTREGUE": return "primary";
+    default: return "default";
+  }
+}
+
+export function formatarData(iso: string): string {
+  return new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+}

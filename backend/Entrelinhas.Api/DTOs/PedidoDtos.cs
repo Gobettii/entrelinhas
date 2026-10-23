@@ -51,6 +51,7 @@ public record PedidoResponseDto
 {
     public int Id { get; init; }
     public int ClienteId { get; init; }
+    public string ClienteNome { get; init; } = string.Empty;
     public string Status { get; init; } = string.Empty;
     public DateTime DataCriacao { get; init; }
     public decimal Subtotal { get; init; }

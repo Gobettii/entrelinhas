@@ -10,7 +10,9 @@ public interface IPedidoService
 {
     Task<PedidoResponseDto> CriarAsync(PedidoCreateDto dto);
     Task<PedidoResponseDto?> ObterPorIdAsync(int id);
-    Task<List<PedidoResponseDto>> ConsultarAsync(int? clienteId);
+    Task<List<PedidoResponseDto>> ConsultarAsync(int? clienteId, string? status);
+    Task<PedidoResponseDto> DespacharAsync(int id);
+    Task<PedidoResponseDto> ConfirmarEntregaAsync(int id);
 }
 
 public class PedidoService : IPedidoService
@@ -330,20 +332,57 @@ public class PedidoService : IPedidoService
         return pedido == null ? null : ParaResponse(pedido);
     }
 
-    public async Task<List<PedidoResponseDto>> ConsultarAsync(int? clienteId)
+    public async Task<List<PedidoResponseDto>> ConsultarAsync(int? clienteId, string? status)
     {
         var query = ConsultaCompleta();
         if (clienteId != null)
         {
             query = query.Where(p => p.ClienteId == clienteId);
         }
+        if (!string.IsNullOrWhiteSpace(status))
+        {
+            var filtro = Enum.GetValues<StatusPedido>()
+                .Where(s => StatusParaTexto(s) == status.Trim().ToUpper())
+                .ToList();
+            if (filtro.Count == 0)
+                throw new ValidacaoException($"Status de pedido inválido: {status}.");
+            query = query.Where(p => p.Status == filtro[0]);
+        }
         var pedidos = await query.OrderByDescending(p => p.DataCriacao).ToListAsync();
         return pedidos.Select(ParaResponse).ToList();
+    }
+
+    // RF0039 / RN0039: o administrador seleciona uma venda APROVADA para entrega
+    public Task<PedidoResponseDto> DespacharAsync(int id) =>
+        AlterarStatusAdminAsync(id, StatusPedido.Aprovada, StatusPedido.EmTransporte, "Pedido despachado para entrega.");
+
+    // RF0040 / RN0040: o administrador confirma a entrega de uma compra EM TRANSPORTE
+    public Task<PedidoResponseDto> ConfirmarEntregaAsync(int id) =>
+        AlterarStatusAdminAsync(id, StatusPedido.EmTransporte, StatusPedido.Entregue, "Entrega confirmada.");
+
+    private async Task<PedidoResponseDto> AlterarStatusAdminAsync(
+        int id, StatusPedido esperado, StatusPedido novo, string observacao)
+    {
+        _context.UsuarioResponsavel = "Administrador"; // RNF0012
+
+        var pedido = await ConsultaCompleta().FirstOrDefaultAsync(p => p.Id == id)
+            ?? throw new ValidacaoException("Pedido não encontrado.");
+        if (pedido.Status != esperado)
+            throw new ValidacaoException(
+                $"Só é possível mudar para {StatusParaTexto(novo)} um pedido {StatusParaTexto(esperado)}. " +
+                $"O pedido #{pedido.Id} está {StatusParaTexto(pedido.Status)}.");
+
+        pedido.Status = novo;
+        pedido.Historico.Add(NovoHistorico(novo, DateTime.UtcNow, observacao));
+        await _context.SaveChangesAsync();
+
+        return ParaResponse(pedido);
     }
 
     // ---------- auxiliares ----------
 
     private IQueryable<Pedido> ConsultaCompleta() => _context.Pedidos
+        .Include(p => p.Cliente)
         .Include(p => p.Itens).ThenInclude(i => i.Livro)
         .Include(p => p.Pagamentos)
         .Include(p => p.Historico)
@@ -419,6 +458,7 @@ public class PedidoService : IPedidoService
     {
         Id = p.Id,
         ClienteId = p.ClienteId,
+        ClienteNome = p.Cliente?.Nome ?? string.Empty,
         Status = StatusParaTexto(p.Status),
         DataCriacao = p.DataCriacao,
         Subtotal = p.Subtotal,

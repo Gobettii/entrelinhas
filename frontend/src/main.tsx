@@ -6,7 +6,6 @@ import { ClientesProvider } from './contexts/ClientesContext'
 import { SessaoProvider } from './contexts/SessaoContext'
 import { CarrinhoProvider } from './contexts/CarrinhoContext'
 import { CheckoutProvider } from './contexts/CheckoutContext.tsx'
-import { PedidosProvider } from './contexts/PedidoContext'
 import { CuponsProvider } from './contexts/CuponsContext'
 import './index.css'
 import App from './App.tsx'
@@ -23,15 +22,13 @@ createRoot(document.getElementById('root')!).render(
        <CheckoutProvider>
         <SessaoProvider>
           <CarrinhoProvider>
-            <PedidosProvider>
-              <CuponsProvider>
-                <BrowserRouter>
-                  <SnackbarProvider maxSnack={3}>
-                    <App />
-                  </SnackbarProvider>
-                </BrowserRouter>
-              </CuponsProvider>
-            </PedidosProvider>
+            <CuponsProvider>
+              <BrowserRouter>
+                <SnackbarProvider maxSnack={3}>
+                  <App />
+                </SnackbarProvider>
+              </BrowserRouter>
+            </CuponsProvider>
           </CarrinhoProvider>
         </SessaoProvider>
       </CheckoutProvider>

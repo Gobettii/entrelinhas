@@ -37,6 +37,42 @@ public class PedidosController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<IActionResult> Consultar([FromQuery] int? clienteId) =>
-        Ok(await _service.ConsultarAsync(clienteId));
+    public async Task<IActionResult> Consultar([FromQuery] int? clienteId, [FromQuery] string? status)
+    {
+        try
+        {
+            return Ok(await _service.ConsultarAsync(clienteId, status));
+        }
+        catch (ValidacaoException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
+
+    // Endpoints de administrador abertos, sem autenticação (decisão declarada)
+    [HttpPut("{id}/despachar")]
+    public async Task<IActionResult> Despachar(int id)
+    {
+        try
+        {
+            return Ok(await _service.DespacharAsync(id));
+        }
+        catch (ValidacaoException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
+
+    [HttpPut("{id}/entregar")]
+    public async Task<IActionResult> ConfirmarEntrega(int id)
+    {
+        try
+        {
+            return Ok(await _service.ConfirmarEntregaAsync(id));
+        }
+        catch (ValidacaoException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
 }

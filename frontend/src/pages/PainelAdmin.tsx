@@ -1,9 +1,9 @@
-import { useState } from "react";
-import { usePedidos } from "../contexts/PedidoContext";
-import { useClientes } from "../contexts/ClientesContext";
-import { useCupons } from "../contexts/CuponsContext";
-import { statusLabels, proximosStatusAdmin, statusAnterior, type StatusPedido } from "../types/Pedido";
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { useSnackbar } from "notistack";
+import { corDoStatus, formatarData, statusPedido, type Pedido, type StatusPedido } from "../types/Pedido";
+import { confirmarEntregaPedido, despacharPedido, listarPedidos } from "../services/pedidos";
+import { mensagemDeErro } from "../services/api";
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
 import TextField from "@mui/material/TextField";
@@ -21,66 +21,42 @@ import TableRow from "@mui/material/TableRow";
 import Paper from "@mui/material/Paper";
 import Chip from "@mui/material/Chip";
 import Button from "@mui/material/Button";
-import Dialog from "@mui/material/Dialog";
-import DialogTitle from "@mui/material/DialogTitle";
-import DialogContent from "@mui/material/DialogContent";
-import DialogContentText from "@mui/material/DialogContentText";
-import DialogActions from "@mui/material/DialogActions";
 
-const statusOptions = Object.keys(statusLabels) as StatusPedido[];
-const PERCENTUAL_CUPOM_TROCA = 0.8; // cupom vale 80% do valor do item trocado
-
+// Consulta de pedidos pelo administrador, com despacho (RF0039) e confirmação de entrega (RF0040)
 export default function PainelAdmin() {
-  const { clientes } = useClientes();
-  const { pedidos, alterarStatus, reverterStatus, confirmarRecebimentoTroca } = usePedidos();
-  const { adicionarCupom } = useCupons();
   const { enqueueSnackbar } = useSnackbar();
+  const [pedidos, setPedidos] = useState<Pedido[]>([]);
+  const [carregando, setCarregando] = useState(true);
   const [busca, setBusca] = useState("");
   const [filtroStatus, setFiltroStatus] = useState<StatusPedido | "todos">("todos");
-  const [atualizando, setAtualizando] = useState<string | null>(null);
-  const [pedidoParaConfirmar, setPedidoParaConfirmar] = useState<string | null>(null);
+  const [atualizando, setAtualizando] = useState<number | null>(null);
 
-  function nomeCliente(clienteId: string) {
-    return clientes.find((c) => c.id === clienteId)?.nome || "Desconhecido";
-  }
-
-  function handleAlterarStatus(pedidoId: string, novoStatus: StatusPedido) {
-    setAtualizando(pedidoId);
-    alterarStatus(pedidoId, novoStatus);
-    setTimeout(() => setAtualizando(null), 500);
-  }
-
-  function handleReverter(pedidoId: string) {
-    setAtualizando(pedidoId);
-    reverterStatus(pedidoId);
-    setTimeout(() => setAtualizando(null), 500);
-  }
-
-  function handleConfirmarComEstoque(voltaEstoque: boolean) {
-    if (!pedidoParaConfirmar) return;
-
-    const pedido = pedidos.find((p) => p.id === pedidoParaConfirmar);
-    if (pedido && pedido.itemTrocaId && pedido.itemTrocaQuantidade) {
-      const itemTrocado = pedido.itens.find((i) => i.livro.id === pedido.itemTrocaId);
-      if (itemTrocado) {
-        const valorIntegral = itemTrocado.livro.preco * pedido.itemTrocaQuantidade;
-        const valorCupom = Math.round(valorIntegral * PERCENTUAL_CUPOM_TROCA * 100) / 100;
-        const codigoCupom = `TROCA-${pedido.id.slice(-4)}`;
-
-        adicionarCupom({
-          codigo: codigoCupom,
-          tipo: "troca",
-          valor: valorCupom,
-          clienteId: pedido.clienteId,
-          visualizado: false,
-        });
-
-        enqueueSnackbar(`Cupom ${codigoCupom} (R$ ${valorCupom.toFixed(2)}) gerado para o cliente`, { variant: "success" });
-      }
+  async function carregar() {
+    try {
+      setPedidos(await listarPedidos());
+    } catch (err) {
+      enqueueSnackbar(mensagemDeErro(err, "Não foi possível carregar os pedidos."), { variant: "error" });
+    } finally {
+      setCarregando(false);
     }
+  }
 
-    confirmarRecebimentoTroca(pedidoParaConfirmar, voltaEstoque);
-    setPedidoParaConfirmar(null);
+  useEffect(() => {
+    carregar();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function executar(pedido: Pedido, acao: (id: number) => Promise<Pedido>, mensagem: string) {
+    setAtualizando(pedido.id);
+    try {
+      const atualizado = await acao(pedido.id);
+      setPedidos((lista) => lista.map((p) => (p.id === atualizado.id ? atualizado : p)));
+      enqueueSnackbar(`Pedido #${pedido.id}: ${mensagem}`, { variant: "success" });
+    } catch (err) {
+      enqueueSnackbar(mensagemDeErro(err), { variant: "error" });
+    } finally {
+      setAtualizando(null);
+    }
   }
 
   const pedidosFiltrados = pedidos
@@ -88,7 +64,7 @@ export default function PainelAdmin() {
     .filter((p) => {
       const termo = busca.trim().toLowerCase();
       if (!termo) return true;
-      return nomeCliente(p.clienteId).toLowerCase().includes(termo) || p.id.toLowerCase().includes(termo);
+      return p.clienteNome.toLowerCase().includes(termo) || String(p.id).includes(termo.replace("#", ""));
     });
 
   return (
@@ -102,17 +78,19 @@ export default function PainelAdmin() {
           fullWidth
           value={busca}
           onChange={(e) => setBusca(e.target.value)}
+          slotProps={{ htmlInput: { "data-testid": "input-busca-pedidos" } }}
         />
-        <FormControl size="small" sx={{ minWidth: 200 }}>
+        <FormControl size="small" sx={{ minWidth: 220 }}>
           <InputLabel>Status</InputLabel>
           <Select
             label="Status"
             value={filtroStatus}
             onChange={(e) => setFiltroStatus(e.target.value as StatusPedido | "todos")}
+            data-testid="filtro-status-pedidos"
           >
             <MenuItem value="todos">Todos</MenuItem>
-            {statusOptions.map((status) => (
-              <MenuItem key={status} value={status}>{statusLabels[status]}</MenuItem>
+            {statusPedido.map((status) => (
+              <MenuItem key={status} value={status}>{status}</MenuItem>
             ))}
           </Select>
         </FormControl>
@@ -125,70 +103,62 @@ export default function PainelAdmin() {
               <TableCell>Pedido</TableCell>
               <TableCell>Cliente</TableCell>
               <TableCell>Data</TableCell>
+              <TableCell>Itens</TableCell>
               <TableCell>Total</TableCell>
-              <TableCell>Pagamento</TableCell>
               <TableCell>Status</TableCell>
               <TableCell align="right">Ações</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
             {pedidosFiltrados.map((pedido) => (
-              <TableRow key={pedido.id}>
-                <TableCell>#{pedido.id.slice(-4)}</TableCell>
-                <TableCell>{nomeCliente(pedido.clienteId)}</TableCell>
-                <TableCell>{pedido.dataCriacao}</TableCell>
+              <TableRow key={pedido.id} data-testid={`linha-pedido-${pedido.id}`}>
+                <TableCell>#{pedido.id}</TableCell>
+                <TableCell>
+                  <Link to={`/clientes/${pedido.clienteId}/pedidos`}>{pedido.clienteNome}</Link>
+                </TableCell>
+                <TableCell>{formatarData(pedido.dataCriacao)}</TableCell>
+                <TableCell>
+                  {pedido.itens.map((i) => (
+                    <Typography key={i.livroId} variant="body2">{i.quantidade}× {i.titulo}</Typography>
+                  ))}
+                </TableCell>
                 <TableCell>R$ {pedido.total.toFixed(2)}</TableCell>
                 <TableCell>
-                  {pedido.parcelas > 1 ? `${pedido.parcelas}x de R$ ${(pedido.total / pedido.parcelas).toFixed(2)}` : "À vista"}
-                </TableCell>
-                <TableCell>
-                  <Chip label={statusLabels[pedido.status]} color="primary" size="small" />
+                  <Chip
+                    label={pedido.status}
+                    color={corDoStatus(pedido.status)}
+                    size="small"
+                    data-testid={`status-pedido-${pedido.id}`}
+                  />
                 </TableCell>
                 <TableCell align="right">
-                  <Stack
-                    direction="row"
-                    spacing={0.5}
-                    sx={{ justifyContent: "flex-end", flexWrap: "wrap", gap: 0.5 }}
-                  >
-                    {statusAnterior[pedido.status] && (
-                      <Button
-                        size="small"
-                        variant="text"
-                        disabled={atualizando === pedido.id}
-                        onClick={() => handleReverter(pedido.id)}
-                      >
-                        ← {statusLabels[statusAnterior[pedido.status]!]}
-                      </Button>
-                    )}
-                    {proximosStatusAdmin[pedido.status].map((proximo) =>
-                      proximo === "ITEM_RECEBIDO" ? (
-                        <Button
-                          key={proximo}
-                          size="small"
-                          variant="outlined"
-                          disabled={atualizando === pedido.id}
-                          onClick={() => setPedidoParaConfirmar(pedido.id)}
-                        >
-                          {statusLabels[proximo]}
-                        </Button>
-                      ) : (
-                        <Button
-                          key={proximo}
-                          size="small"
-                          variant="outlined"
-                          disabled={atualizando === pedido.id}
-                          onClick={() => handleAlterarStatus(pedido.id, proximo)}
-                        >
-                          {statusLabels[proximo]}
-                        </Button>
-                      )
-                    )}
-                  </Stack>
+                  {pedido.status === "APROVADA" && (
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      disabled={atualizando === pedido.id}
+                      onClick={() => executar(pedido, despacharPedido, "despachado para entrega")}
+                      data-testid={`botao-despachar-${pedido.id}`}
+                    >
+                      Despachar
+                    </Button>
+                  )}
+                  {pedido.status === "EM TRANSPORTE" && (
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      disabled={atualizando === pedido.id}
+                      onClick={() => executar(pedido, confirmarEntregaPedido, "entrega confirmada")}
+                      data-testid={`botao-confirmar-entrega-${pedido.id}`}
+                    >
+                      Confirmar entrega
+                    </Button>
+                  )}
                 </TableCell>
               </TableRow>
             ))}
 
-            {pedidosFiltrados.length === 0 && (
+            {!carregando && pedidosFiltrados.length === 0 && (
               <TableRow>
                 <TableCell colSpan={7} align="center" sx={{ padding: 4, color: "text.secondary" }}>
                   Nenhum pedido encontrado.
@@ -198,20 +168,6 @@ export default function PainelAdmin() {
           </TableBody>
         </Table>
       </TableContainer>
-
-      <Dialog open={Boolean(pedidoParaConfirmar)} onClose={() => setPedidoParaConfirmar(null)}>
-        <DialogTitle>Item recebido</DialogTitle>
-        <DialogContent>
-          <DialogContentText>
-            O produto trocado deve voltar ao estoque? Avalie se ele está em condições de ser revendido.
-            Um cupom de troca (80% do valor do item) será gerado automaticamente para o cliente.
-          </DialogContentText>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => handleConfirmarComEstoque(false)}>Não voltar ao estoque</Button>
-          <Button variant="contained" onClick={() => handleConfirmarComEstoque(true)}>Voltar ao estoque</Button>
-        </DialogActions>
-      </Dialog>
     </Box>
   );
 }

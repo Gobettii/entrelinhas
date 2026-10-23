@@ -444,13 +444,16 @@ public class PedidoService : IPedidoService
     private static string Final(string numero) =>
         numero.Length >= 4 ? numero[^4..] : numero;
 
-    private static string StatusParaTexto(StatusPedido status) => status switch
+    internal static string StatusParaTexto(StatusPedido status) => status switch
     {
         StatusPedido.EmProcessamento => "EM PROCESSAMENTO",
         StatusPedido.Aprovada => "APROVADA",
         StatusPedido.Reprovada => "REPROVADA",
         StatusPedido.EmTransporte => "EM TRANSPORTE",
         StatusPedido.Entregue => "ENTREGUE",
+        StatusPedido.EmTroca => "EM TROCA",
+        StatusPedido.TrocaAutorizada => "TROCA AUTORIZADA",
+        StatusPedido.Trocado => "TROCADO",
         _ => status.ToString()
     };
 

@@ -6,7 +6,10 @@ public enum StatusPedido
     Aprovada,    // RN0038
     Reprovada,   // RN0038
     EmTransporte, // RF0039
-    Entregue     // RF0040
+    Entregue,    // RF0040
+    EmTroca,         // RN0041: troca de toda a compra
+    TrocaAutorizada, // RF0042
+    Trocado          // RN0042
 }
 
 public enum TipoPagamento

@@ -16,7 +16,8 @@ public class ClienteService : IClienteService
     }
 
     public async Task<ClienteResponseDto> CriarAsync(ClienteCreateDto clienteCreateDto)
-    {   
+    {
+        ValidarNome(clienteCreateDto.Nome);
 
         foreach(var cartao in clienteCreateDto.CartoesCredito)
         {
@@ -98,6 +99,15 @@ public class ClienteService : IClienteService
         return ParaResponseDto(cliente);
     }
 
+    // RF0021: o cliente precisa ter nome (não há RN específica no DRS; decisão declarada)
+    private static void ValidarNome(string? nome)
+    {
+        if (string.IsNullOrWhiteSpace(nome))
+        {
+            throw new ValidacaoException("O nome do cliente é obrigatório.");
+        }
+    }
+
     public async Task<List<ClienteResponseDto>> ConsultarAsync()
     {
         List<Cliente> clientes = await _context.Clientes
@@ -129,6 +139,7 @@ public class ClienteService : IClienteService
         {
             throw new Exception("Cliente não encontrado");
         }
+        ValidarNome(clienteUpdateDto.Nome);
 
         cliente.Nome = clienteUpdateDto.Nome;
         cliente.Genero = clienteUpdateDto.Genero;

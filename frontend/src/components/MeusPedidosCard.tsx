@@ -1,12 +1,25 @@
+import { useState } from "react";
 import { corDoStatus, formatarData, type Pedido } from "../types/Pedido";
+import { corDoStatusTroca, type Troca } from "../types/Troca";
+import FormularioTroca from "./FormularioTroca";
 import Card from "@mui/material/Card";
 import CardContent from "@mui/material/CardContent";
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
 import Chip from "@mui/material/Chip";
+import Button from "@mui/material/Button";
+
+interface MeuPedidoCardProps {
+  pedido: Pedido;
+  trocas?: Troca[];             // trocas solicitadas para este pedido
+  podeSolicitarTroca?: boolean; // só na consulta do próprio cliente
+  onTrocaSolicitada?: () => void;
+}
 
 // Pedido do cliente com seus status (consulta do cliente e do administrador)
-export default function MeuPedidoCard({ pedido }: { pedido: Pedido }) {
+export default function MeuPedidoCard({ pedido, trocas = [], podeSolicitarTroca = false, onTrocaSolicitada }: MeuPedidoCardProps) {
+  const [mostrarFormularioTroca, setMostrarFormularioTroca] = useState(false);
+
   return (
     <Card sx={{ marginBottom: 2 }} data-testid={`card-pedido-${pedido.id}`}>
       <CardContent>
@@ -52,6 +65,52 @@ export default function MeuPedidoCard({ pedido }: { pedido: Pedido }) {
             </Typography>
           ))}
         </Box>
+
+        {trocas.length > 0 && (
+          <Box sx={{ marginTop: 1.5 }}>
+            <Typography variant="body2" sx={{ fontWeight: 600 }}>Trocas</Typography>
+            {trocas.map((t) => (
+              <Box
+                key={t.id}
+                sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap", marginTop: 0.5 }}
+                data-testid={`troca-do-pedido-${t.id}`}
+              >
+                <Typography variant="body2">
+                  Troca #{t.id} — {t.tipo === "Compra" ? "compra inteira" : t.itens.map((i) => `${i.quantidade}× ${i.titulo}`).join(", ")}
+                </Typography>
+                <Chip label={t.status} color={corDoStatusTroca(t.status)} size="small" />
+                {t.cupomGerado && (
+                  <Typography variant="body2" color="info.main">
+                    Cupom {t.cupomGerado.codigo} — R$ {t.cupomGerado.valor.toFixed(2)}
+                  </Typography>
+                )}
+              </Box>
+            ))}
+          </Box>
+        )}
+
+        {/* RN0043: somente pedidos ENTREGUE podem ter troca solicitada */}
+        {podeSolicitarTroca && pedido.status === "ENTREGUE" && !mostrarFormularioTroca && (
+          <Button
+            size="small"
+            sx={{ marginTop: 1.5 }}
+            onClick={() => setMostrarFormularioTroca(true)}
+            data-testid={`botao-solicitar-troca-${pedido.id}`}
+          >
+            Solicitar troca
+          </Button>
+        )}
+        {mostrarFormularioTroca && (
+          <FormularioTroca
+            pedido={pedido}
+            trocas={trocas}
+            onSolicitada={() => {
+              setMostrarFormularioTroca(false);
+              onTrocaSolicitada?.();
+            }}
+            onCancelar={() => setMostrarFormularioTroca(false)}
+          />
+        )}
       </CardContent>
     </Card>
   );

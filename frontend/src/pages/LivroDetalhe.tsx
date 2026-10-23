@@ -40,7 +40,7 @@ export default function LivroDetalhe() {
   const estoque = livro.estoque ?? 0;
   const indisponivel = estoque <= 0;
 
-  function handleAdicionar() {
+  async function handleAdicionar() {
     if (!livro) return;
     const quantidade = parseInt(quantidadeTexto, 10);
     if (isNaN(quantidade) || quantidade < 1) {
@@ -48,8 +48,8 @@ export default function LivroDetalhe() {
       return;
     }
 
-    // RN0031 - o próprio carrinho recusa item indisponível ou acima do estoque
-    const erro = adicionarAoCarrinho(livro, quantidade);
+    // RN0031 / RN0044 - o carrinho no servidor recusa item indisponível ou acima do estoque e bloqueia o item
+    const erro = await adicionarAoCarrinho(livro, quantidade);
     if (erro) {
       enqueueSnackbar(erro, { variant: "error" });
       return;

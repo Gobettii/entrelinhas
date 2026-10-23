@@ -35,7 +35,7 @@ function paraLivroFrontend(dto: any): Livro {
     preco: dto.precoVenda,
     capa: CAPAS_POR_TITULO[dto.titulo] ?? capaPadrao(dto.titulo),
     sinopse: dto.sinopse,
-    estoque: dto.quantidadeEstoque,
+    estoque: dto.quantidadeDisponivel, // descontados os itens bloqueados em carrinhos (RN0044)
   };
 }
 

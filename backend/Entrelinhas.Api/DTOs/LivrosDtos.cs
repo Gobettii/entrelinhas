@@ -47,6 +47,7 @@ public record LivroResponseDto
     public int GrupoPrecificacaoId { get; init; }
     public string CodigoBarras { get; init; } = string.Empty;
     public bool Ativo { get; init; }
-    public int QuantidadeEstoque { get; init; }
+    public int QuantidadeEstoque { get; init; }    // estoque físico
+    public int QuantidadeDisponivel { get; init; } // descontados bloqueios em carrinhos e pedidos EM PROCESSAMENTO (RN0044)
     public decimal PrecoVenda { get; init; }
 }

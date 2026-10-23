@@ -19,10 +19,12 @@ public class PedidoService : IPedidoService
 {
     private const decimal ValorMinimoPorCartao = 10.00m;
     private readonly ApplicationDbContext _context;
+    private readonly IEstoqueService _estoque;
 
-    public PedidoService(ApplicationDbContext context)
+    public PedidoService(ApplicationDbContext context, IEstoqueService estoque)
     {
         _context = context;
+        _estoque = estoque;
     }
 
     public async Task<PedidoResponseDto> CriarAsync(PedidoCreateDto dto)
@@ -48,15 +50,9 @@ public class PedidoService : IPedidoService
             .Where(l => livroIds.Contains(l.Id))
             .ToDictionaryAsync(l => l.Id);
 
-        // Estoque disponível = estoque - itens de pedidos ainda EM PROCESSAMENTO
-        // (a baixa real só acontece na aprovação, RN0028)
-        var reservados = await (
-                from i in _context.ItensPedido
-                join p in _context.Pedidos on i.PedidoId equals p.Id
-                where p.Status == StatusPedido.EmProcessamento && livroIds.Contains(i.LivroId)
-                group i by i.LivroId into g
-                select new { LivroId = g.Key, Quantidade = g.Sum(x => x.Quantidade) })
-            .ToDictionaryAsync(r => r.LivroId, r => r.Quantidade);
+        // RN0032: revalida na finalização. Estoque disponível = estoque - carrinhos ativos de outros clientes
+        // (RN0044) - itens de pedidos ainda EM PROCESSAMENTO (a baixa real só acontece na aprovação, RN0028)
+        var disponiveis = await _estoque.DisponivelAsync(livroIds, dto.ClienteId);
 
         var itens = new List<ItemPedido>();
         foreach (var item in itensAgrupados)
@@ -65,7 +61,7 @@ public class PedidoService : IPedidoService
                 throw new ValidacaoException($"Livro {item.LivroId} não encontrado.");
             if (item.Quantidade <= 0)
                 throw new ValidacaoException($"A quantidade de \"{livro.Titulo}\" deve ser maior que zero.");
-            var disponivel = livro.QuantidadeEstoque - reservados.GetValueOrDefault(livro.Id);
+            var disponivel = disponiveis.GetValueOrDefault(livro.Id);
             if (disponivel <= 0)
                 throw new ValidacaoException($"O livro \"{livro.Titulo}\" não está disponível em estoque.");
             if (item.Quantidade > disponivel)
@@ -297,6 +293,12 @@ public class PedidoService : IPedidoService
             {
                 item.Livro!.QuantidadeEstoque -= item.Quantidade;
             }
+
+            // Os livros comprados saem do carrinho do cliente e deixam de estar bloqueados (RN0044)
+            var noCarrinho = await _context.ItensCarrinho
+                .Where(c => c.ClienteId == cliente.Id && livroIds.Contains(c.LivroId))
+                .ToListAsync();
+            _context.ItensCarrinho.RemoveRange(noCarrinho);
 
             // RN0036: cupom de troca com a diferença, gerado só na aprovação
             if (trocaGerada > 0)

@@ -31,6 +31,8 @@ builder.Services.AddScoped<ICupomService, CupomService>();
 builder.Services.AddScoped<IPedidoService, PedidoService>();
 builder.Services.AddScoped<ITrocaService, TrocaService>();
 builder.Services.AddScoped<INotificacaoService, NotificacaoService>();
+builder.Services.AddScoped<IEstoqueService, EstoqueService>();
+builder.Services.AddScoped<ICarrinhoService, CarrinhoService>();
 
 var app = builder.Build();
 

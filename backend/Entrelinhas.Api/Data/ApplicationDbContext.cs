@@ -1,0 +1,88 @@
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Entrelinhas.Api.Models;
+
+namespace Entrelinhas.Api.Data;
+
+public class ApplicationDbContext : DbContext
+{
+    public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options) : base(options)
+    {
+    }
+
+    // Usuário responsável pelas escritas desta requisição (RNF0012)
+    public string UsuarioResponsavel { get; set; } = "sistema";
+
+    public DbSet<Cliente> Clientes { get; set; } = null!;
+    public DbSet<Endereco> Enderecos { get; set; } = null!;
+    public DbSet<CartaoCredito> CartaoCreditos { get; set; } = null!;
+    public DbSet<Bandeira> Bandeiras { get; set; } = null!;
+    public DbSet<GrupoPrecificacao> GruposPrecificacao { get; set; } = null!;
+    public DbSet<Livro> Livros { get; set; } = null!;
+    public DbSet<EntradaEstoque> EntradasEstoque { get; set; } = null!;
+    public DbSet<Cupom> Cupons { get; set; } = null!;
+    public DbSet<Pedido> Pedidos { get; set; } = null!;
+    public DbSet<ItemPedido> ItensPedido { get; set; } = null!;
+    public DbSet<PagamentoPedido> PagamentosPedido { get; set; } = null!;
+    public DbSet<HistoricoStatusPedido> HistoricosStatusPedido { get; set; } = null!;
+    public DbSet<LogOperacao> LogsOperacao { get; set; } = null!;
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        base.OnModelCreating(modelBuilder);
+
+        // RNF0013 - tabela de domínio populada na implantação
+        modelBuilder.Entity<GrupoPrecificacao>().HasData(
+            new GrupoPrecificacao { Id = 1, Nome = "Padrão", MargemPercentual = 30m },
+            new GrupoPrecificacao { Id = 2, Nome = "Premium", MargemPercentual = 50m });
+
+        modelBuilder.Entity<Livro>().HasIndex(l => l.Codigo).IsUnique();
+        modelBuilder.Entity<Cupom>().HasIndex(c => c.Codigo).IsUnique();
+        modelBuilder.Entity<Pedido>().OwnsOne(p => p.EnderecoEntrega);
+        modelBuilder.Entity<Pedido>()
+            .HasOne(p => p.CupomTrocaGerado)
+            .WithMany()
+            .HasForeignKey(p => p.CupomTrocaGeradoId);
+    }
+
+    // RNF0012 - registra data, hora, usuário e dados de toda inserção/alteração
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        var alteradas = ChangeTracker.Entries()
+            .Where(e => e.Entity is not LogOperacao &&
+                        (e.State == EntityState.Added || e.State == EntityState.Modified))
+            .Select(e => (Entrada: e, Operacao: e.State == EntityState.Added ? "Inserção" : "Alteração"))
+            .ToList();
+
+        var resultado = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+
+        if (alteradas.Count > 0)
+        {
+            var dataHora = DateTime.UtcNow;
+            foreach (var (entrada, operacao) in alteradas)
+            {
+                LogsOperacao.Add(new LogOperacao
+                {
+                    DataHora = dataHora,
+                    Usuario = UsuarioResponsavel,
+                    Entidade = entrada.Entity.GetType().Name,
+                    Operacao = operacao,
+                    Dados = SerializarDados(entrada)
+                });
+            }
+            await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        }
+
+        return resultado;
+    }
+
+    private static string SerializarDados(EntityEntry entrada)
+    {
+        // Senha e CVV nunca vão para o log
+        var dados = entrada.Properties
+            .Where(p => !p.Metadata.Name.Contains("Senha") && p.Metadata.Name != "CodigoSeguranca")
+            .ToDictionary(p => p.Metadata.Name, p => p.CurrentValue);
+        return JsonSerializer.Serialize(dados);
+    }
+}

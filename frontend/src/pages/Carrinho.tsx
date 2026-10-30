@@ -114,12 +114,6 @@ export default function Carrinho() {
         </Alert>
       )}
 
-      {itens.length > 0 && segundosRestantes !== null && segundosRestantes > 0 && (
-        <Typography variant="body2" color="text.secondary" sx={{ marginBottom: 1.5 }} data-testid="tempo-bloqueio">
-          Itens reservados para você por mais {formatarTempo(segundosRestantes)} (prazo de {tempoBloqueioMinutos} minutos a partir do último item incluído).
-        </Typography>
-      )}
-
       {itens.length > 0 && (
         <Paper elevation={0} sx={{ border: "1px solid", borderColor: "divider" }}>
           <List sx={{ padding: 0 }}>
@@ -248,6 +242,13 @@ export default function Carrinho() {
       >
         Continuar para entrega
       </Button>
+
+      {/* RN0044: prazo da reserva, abaixo do botão para as mensagens do canto da tela não o cobrirem */}
+      {itens.length > 0 && segundosRestantes !== null && segundosRestantes > 0 && (
+        <Typography variant="body2" color="text.secondary" sx={{ marginTop: 1.5 }} data-testid="tempo-bloqueio">
+          Itens reservados para você por mais {formatarTempo(segundosRestantes)} (prazo de {tempoBloqueioMinutos} minutos a partir do último item incluído).
+        </Typography>
+      )}
     </Box>
   );
 }

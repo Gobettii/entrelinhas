@@ -44,6 +44,8 @@ public class ApplicationDbContext : DbContext
         modelBuilder.Entity<Livro>().HasIndex(l => l.Codigo).IsUnique();
         modelBuilder.Entity<Cupom>().HasIndex(c => c.Codigo).IsUnique();
         modelBuilder.Entity<Pedido>().OwnsOne(p => p.EnderecoEntrega);
+        // RNF0011: a análise de vendas filtra por status e período da compra
+        modelBuilder.Entity<Pedido>().HasIndex(p => new { p.Status, p.DataCriacao });
         modelBuilder.Entity<Pedido>()
             .HasOne(p => p.CupomTrocaGerado)
             .WithMany()

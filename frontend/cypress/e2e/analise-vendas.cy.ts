@@ -322,3 +322,158 @@ describe("Análise de vendas - consulta por categoria e período", () => {
     });
   });
 });
+
+// ---------- Tela do administrador ----------
+
+function abrirAnaliseComoAdmin(admin: Cliente) {
+  cy.visit(`${APP}/entrar`);
+  entrarComo(admin.email);
+  cy.get('[data-testid="link-nav-analise"]').click();
+  cy.get('[data-testid="lista-categorias"]').should("contain", "Fantasia");
+}
+
+function informarPeriodo(inicio: string, fim: string) {
+  cy.get('[data-testid="input-analise-inicio"]').clear().type(inicio);
+  cy.get('[data-testid="input-analise-fim"]').clear().type(fim);
+}
+
+function marcarCategoria(categoria: string) {
+  cy.get(`[data-testid="checkbox-categoria-${categoria}"]`).check();
+}
+
+function consultarNaTela() {
+  cy.get('[data-testid="botao-consultar-analise"]').click();
+}
+
+// Confere cada célula da tabela contra o total esperado da massa (RN0073: 0 quando não há venda)
+function conferirTabela(seed: Seed, categoria: string, meses: string[]) {
+  meses.forEach((mes) => {
+    const esperado = seed.esperado[categoria][mes] ?? 0;
+    cy.get(`[data-testid="valor-${categoria}-${mes}"]`)
+      .should("have.attr", "data-valor", String(esperado))
+      .invoke("text")
+      .should("match", /^R\$\s/); // RNF0044: valor em reais
+  });
+}
+
+// ======================================================================
+describe("Análise de vendas - tela do administrador", () => {
+  it("Cenário 2 - RF0057 - comparação entre duas categorias, com os valores da massa", () => {
+    seedAnalise().then((seed) => {
+      obterOuCriarAdmin().then((admin) => {
+        abrirAnaliseComoAdmin(admin);
+        informarPeriodo("2026-01", "2026-06");
+        marcarCategoria("Fantasia");
+        marcarCategoria("Biografia");
+        consultarNaTela();
+
+        const meses = ["2026-01", "2026-02", "2026-03", "2026-04", "2026-05", "2026-06"];
+        cy.get('[data-testid^="linha-mes-"]').should("have.length", meses.length);
+        cy.get('[data-testid="coluna-Fantasia"]').should("exist");
+        cy.get('[data-testid="coluna-Biografia"]').should("exist");
+        conferirTabela(seed, "Fantasia", meses);
+        conferirTabela(seed, "Biografia", meses);
+
+        // RNF0044: formato brasileiro (Fantasia em jan/2026 = R$ 208,00)
+        cy.get('[data-testid="valor-Fantasia-2026-01"]').invoke("text").should("match", /^R\$\s208,00$/);
+      });
+    });
+  });
+
+  it("Cenário 3 - RNF0043 / RNF0044 / RNF0045 - gráfico de linhas em reais, uma linha por categoria selecionada", () => {
+    seedAnalise().then(() => {
+      obterOuCriarAdmin().then((admin) => {
+        abrirAnaliseComoAdmin(admin);
+        informarPeriodo("2025-11", "2026-09");
+        marcarCategoria("Fantasia");
+        marcarCategoria("Biografia");
+        marcarCategoria("Poesia");
+        consultarNaTela();
+
+        cy.get('[data-testid="grafico-analise"]').within(() => {
+          cy.get(".recharts-line").should("have.length", 3);
+          cy.get(".recharts-legend-item").should("have.length", 3).and("contain", "Poesia");
+          // No Recharts 3 os rótulos dos eixos ficam em camadas próprias (*-tick-labels)
+          cy.get(".recharts-yAxis-tick-labels .recharts-cartesian-axis-tick-value").first().invoke("text").should("match", /^R\$/);
+          cy.get(".recharts-xAxis-tick-labels .recharts-cartesian-axis-tick-value").first().should("have.text", "nov/2025");
+          cy.get(".recharts-xAxis-tick-labels .recharts-cartesian-axis-tick-value").last().should("have.text", "set/2026");
+        });
+
+        // Desmarcar uma categoria e consultar de novo: duas linhas
+        cy.get('[data-testid="checkbox-categoria-Poesia"]').uncheck();
+        consultarNaTela();
+        cy.get('[data-testid="grafico-analise"] .recharts-line').should("have.length", 2);
+        cy.get('[data-testid="coluna-Poesia"]').should("not.exist");
+      });
+    });
+  });
+
+  it("Cenário 4 - RF0055 / RF0056 - alterar a data de início ou de fim muda o resultado", () => {
+    seedAnalise().then((seed) => {
+      obterOuCriarAdmin().then((admin) => {
+        abrirAnaliseComoAdmin(admin);
+        marcarCategoria("Fantasia");
+
+        informarPeriodo("2026-01", "2026-03");
+        consultarNaTela();
+        cy.get('[data-testid^="linha-mes-"]').should("have.length", 3);
+        conferirTabela(seed, "Fantasia", ["2026-01", "2026-02", "2026-03"]);
+
+        // Novo início e novo fim: os meses e os valores acompanham
+        informarPeriodo("2025-11", "2026-01");
+        consultarNaTela();
+        cy.get('[data-testid^="linha-mes-"]').should("have.length", 3);
+        cy.get('[data-testid="linha-mes-2025-11"]').should("exist");
+        cy.get('[data-testid="linha-mes-2026-03"]').should("not.exist");
+        conferirTabela(seed, "Fantasia", ["2025-11", "2025-12", "2026-01"]);
+
+        informarPeriodo("2025-11", "2026-09");
+        consultarNaTela();
+        cy.get('[data-testid^="linha-mes-"]').should("have.length", 11);
+      });
+    });
+  });
+
+  it("RF0056 / RN0072 / RF0057 - a tela recusa período inválido e consulta sem categoria", () => {
+    seedAnalise().then(() => {
+      obterOuCriarAdmin().then((admin) => {
+        abrirAnaliseComoAdmin(admin);
+
+        informarPeriodo("2026-06", "2026-01");
+        marcarCategoria("Fantasia");
+        consultarNaTela();
+        cy.get('[data-testid="erro-analise"]').should("contain", "não pode ser anterior");
+        cy.get('[data-testid="tabela-analise"]').should("not.exist");
+
+        informarPeriodo("2024-01", "2026-01");
+        consultarNaTela();
+        cy.get('[data-testid="erro-analise"]').should("contain", "de 1 a 24 meses");
+
+        informarPeriodo("2026-01", "2026-06");
+        cy.get('[data-testid="checkbox-categoria-Fantasia"]').uncheck();
+        consultarNaTela();
+        cy.get('[data-testid="erro-analise"]').should("contain", "Selecione ao menos uma categoria");
+
+        marcarCategoria("Fantasia");
+        consultarNaTela();
+        cy.get('[data-testid="erro-analise"]').should("not.exist");
+        cy.get('[data-testid="tabela-analise"]').should("exist");
+      });
+    });
+  });
+
+  it("Cenário 8 - RNF0011 - na tela, a consulta também responde em até 1 segundo", () => {
+    seedAnalise().then((seed) => {
+      obterOuCriarAdmin().then((admin) => {
+        abrirAnaliseComoAdmin(admin);
+        informarPeriodo(seed.inicio, seed.fim);
+        seed.categorias.forEach(marcarCategoria);
+        consultarNaTela();
+        cy.get('[data-testid="tempo-consulta"]')
+          .should("be.visible")
+          .invoke("attr", "data-ms")
+          .then((ms) => expect(Number(ms), "tempo na tela (ms)").to.be.lessThan(1000));
+      });
+    });
+  });
+});

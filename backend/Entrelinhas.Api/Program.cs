@@ -33,6 +33,8 @@ builder.Services.AddScoped<ITrocaService, TrocaService>();
 builder.Services.AddScoped<INotificacaoService, NotificacaoService>();
 builder.Services.AddScoped<IEstoqueService, EstoqueService>();
 builder.Services.AddScoped<ICarrinhoService, CarrinhoService>();
+builder.Services.AddScoped<IAnaliseService, AnaliseService>();
+builder.Services.AddScoped<ISeedAnaliseService, SeedAnaliseService>();
 
 var app = builder.Build();
 

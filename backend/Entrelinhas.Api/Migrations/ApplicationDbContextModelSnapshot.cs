@@ -631,6 +631,8 @@ namespace Entrelinhas.Api.Migrations
 
                     b.HasIndex("CupomTrocaGeradoId");
 
+                    b.HasIndex("Status", "DataCriacao");
+
                     b.ToTable("Pedidos");
                 });
 

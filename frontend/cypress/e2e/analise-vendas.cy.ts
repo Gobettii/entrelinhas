@@ -65,6 +65,7 @@ function consultar(inicio: string, fim: string, categorias: string[]) {
   return cy.request({
     method: "GET",
     url: `${API}/analise/vendas?${parametros.toString()}`,
+    headers: { "X-Perfil": "admin" },
     failOnStatusCode: false,
   });
 }
@@ -222,7 +223,7 @@ describe("Análise de vendas - consulta por categoria e período", () => {
     });
   });
 
-  it("Cenário 5 - compra com status diferente de ENTREGUE não é contabilizada", () => {
+  it("Cenário 5 - RF0055 - compra com status diferente de ENTREGUE não é contabilizada", () => {
     criarLivroDaAnalise("status").then((livro) => {
       criarCliente("status").then((cliente) => {
         criarCliente("reprovado", "4111111111110000").then((reprovado) => {
@@ -288,7 +289,7 @@ describe("Análise de vendas - consulta por categoria e período", () => {
     });
   });
 
-  it("Cenário 8 - RNF0011 - a consulta responde em até 1 segundo", () => {
+  it("Cenário 8 - RNF0011 - na API, a consulta responde em até 1 segundo", () => {
     seedAnalise().then((seed) => {
       const categorias = [...seed.categorias, "Teste"];
       consultar(seed.inicio, seed.fim, categorias); // aquecimento da primeira chamada
@@ -380,7 +381,7 @@ describe("Análise de vendas - tela do administrador", () => {
     });
   });
 
-  it("Cenário 3 - RNF0043 / RNF0044 / RNF0045 - gráfico de linhas em reais, uma linha por categoria selecionada", () => {
+  it("Cenário 3 - RNF0043 / RNF0044 / RNF0045 / RNF0046 - gráfico de linhas em reais, uma linha por categoria selecionada", () => {
     seedAnalise().then(() => {
       obterOuCriarAdmin().then((admin) => {
         abrirAnaliseComoAdmin(admin);
@@ -398,6 +399,12 @@ describe("Análise de vendas - tela do administrador", () => {
           cy.get(".recharts-xAxis-tick-labels .recharts-cartesian-axis-tick-value").first().should("have.text", "nov/2025");
           cy.get(".recharts-xAxis-tick-labels .recharts-cartesian-axis-tick-value").last().should("have.text", "set/2026");
         });
+
+        // RNF0046: ao passar o cursor, o tooltip mostra os valores em reais
+        cy.get('[data-testid="grafico-analise"] .recharts-wrapper').trigger("mousemove", "center");
+        cy.get('[data-testid="grafico-analise"] .recharts-tooltip-wrapper')
+          .should("contain", "Fantasia")
+          .and("contain", "R$");
 
         // Desmarcar uma categoria e consultar de novo: duas linhas
         cy.get('[data-testid="checkbox-categoria-Poesia"]').uncheck();
@@ -473,6 +480,55 @@ describe("Análise de vendas - tela do administrador", () => {
           .should("be.visible")
           .invoke("attr", "data-ms")
           .then((ms) => expect(Number(ms), "tempo na tela (ms)").to.be.lessThan(1000));
+      });
+    });
+  });
+});
+
+// ======================================================================
+describe("Análise de vendas - acesso", () => {
+  it("Cenário 7 - RF0055 - acesso permitido ao administrador e negado a outro perfil", () => {
+    seedAnalise().then(() => {
+      obterOuCriarAdmin().then((admin) => {
+        criarCliente("acesso").then((cliente) => {
+          // Administrador: a tela consulta com o cabeçalho X-Perfil: admin e recebe os dados
+          cy.intercept("GET", "**/api/analise/vendas*").as("consultaAnalise");
+          abrirAnaliseComoAdmin(admin);
+          informarPeriodo("2026-01", "2026-03");
+          marcarCategoria("Fantasia");
+          consultarNaTela();
+          cy.wait("@consultaAnalise").then((chamada) => {
+            expect(chamada.request.headers["x-perfil"], "cabeçalho enviado pela tela").to.equal("admin");
+            expect(chamada.response!.statusCode).to.equal(200);
+          });
+          cy.get('[data-testid="tabela-analise"]').should("exist");
+
+          // Cliente: sem o link no menu e, ao tentar abrir a rota, volta para a página inicial
+          cy.get("#notistack-snackbar", { timeout: 10000 }).should("not.exist");
+          cy.get('[data-testid="botao-menu-usuario"]').click();
+          cy.get('[data-testid="menu-item-sair"]').click();
+          entrarComo(cliente.email);
+          cy.get('[data-testid="link-nav-catalogo"]').should("exist");
+          cy.get('[data-testid="link-nav-analise"]').should("not.exist");
+
+          // A sessão vive só em memória: a rota é aberta por navegação interna, sem recarregar a página
+          cy.window().then((janela) => {
+            janela.history.pushState({}, "", "/admin/analise");
+            janela.dispatchEvent(new PopStateEvent("popstate"));
+          });
+          cy.location("pathname").should("equal", "/");
+          cy.get('[data-testid="botao-consultar-analise"]').should("not.exist");
+
+          // API: só responde com o perfil de administrador (não é segurança real: decisão declarada)
+          const url = `${API}/analise/vendas?inicio=2026-01&fim=2026-03&categorias=Fantasia`;
+          cy.request({ url, failOnStatusCode: false }).then((r) => {
+            expect(r.status, "sem cabeçalho").to.equal(403);
+            expect(r.body).to.contain("Acesso restrito ao administrador");
+          });
+          cy.request({ url, headers: { "X-Perfil": "cliente" }, failOnStatusCode: false })
+            .its("status").should("equal", 403);
+          cy.request({ url, headers: { "X-Perfil": "admin" } }).its("status").should("equal", 200);
+        });
       });
     });
   });

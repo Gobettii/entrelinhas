@@ -85,7 +85,15 @@ public class ChatService
         var versao = await _db.VersoesModelo.AsNoTracking().FirstOrDefaultAsync(v => v.Ativa, ct);
         var modelo = versao?.Nome ?? _opcoes.Modelo;
 
-        var execucao = await ExecutarAsync(_candidatos, _ollama, cliente.Id, cliente.Codigo, texto, modelo, ct);
+        // Livro da última resposta do assistente a este cliente, se ela indicou exatamente 1 livro
+        var ultimosLivros = await _db.MensagensChat.AsNoTracking()
+            .Where(m => m.ClienteId == cliente.Id && m.Papel == PapelMensagem.Assistente)
+            .OrderByDescending(m => m.Id)
+            .Select(m => m.LivroIds)
+            .FirstOrDefaultAsync(ct);
+        int? livroAnterior = ultimosLivros is { Count: 1 } ? ultimosLivros[0] : null;
+
+        var execucao = await ExecutarAsync(_candidatos, _ollama, cliente.Id, cliente.Codigo, texto, modelo, ct, livroAnterior);
         var perguntaProtegida = execucao.PerguntaProtegida;
         var selecao = execucao.Selecao;
         var mensagens = execucao.Mensagens;
@@ -131,14 +139,21 @@ public class ChatService
     // O pipeline do chat, SEM gravar nada: máscara -> CandidatosService -> PromptBuilder -> Ollama -> validação,
     // com a 1ª tentativa e uma nova tentativa em temperatura menor (contrato, seção 5). Usado pelo EnviarAsync
     // (que grava o resultado) e pela avaliação manual (que não grava). texto já vem aparado e validado.
+    // livroAnteriorId: livro da última resposta (só o chat passa; a avaliação manual não usa histórico).
     public static async Task<ExecucaoChat> ExecutarAsync(
         CandidatosService candidatos, IOllamaClient ollama, int clienteId, string clienteCodigo, string texto, string modelo,
-        CancellationToken ct = default)
+        CancellationToken ct = default, int? livroAnteriorId = null)
     {
         // Proteção de dados (contrato, seção 7): o que vai ao modelo e ao banco já está mascarado
         var perguntaProtegida = MascaradorDados.Mascarar(texto).Texto;
 
         var selecao = await candidatos.SelecionarAsync(clienteId, perguntaProtegida, ct);
+        if (livroAnteriorId is int idAnterior)
+        {
+            var anterior = selecao.Catalogo.FirstOrDefault(l => l.Id == idAnterior);
+            var citados = SelecaoLivros.CitadosComLivroAnterior(selecao.Citados, perguntaProtegida, anterior);
+            if (!ReferenceEquals(citados, selecao.Citados)) selecao = selecao with { Citados = citados };
+        }
         var contexto = ContextoPrompt.De(clienteCodigo, perguntaProtegida, selecao);
         var mensagens = PromptBuilder.Montar(contexto);
 

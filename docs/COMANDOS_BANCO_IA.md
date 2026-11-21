@@ -136,6 +136,14 @@ repositório (`*.jsonl` e `feedback-saida/` no `.gitignore`).
 dotnet run
 ```
 
+## Chat: referência ao livro da resposta anterior
+
+Cada pergunta é tratada de forma isolada, com uma exceção: se a pergunta não cita nenhum livro e contém "esse livro",
+"este livro", "desse livro", "deste livro", "nesse livro", "neste livro", "esse título", "este título", "dele" ou "nele"
+(como palavras inteiras), e a última resposta do assistente ao mesmo cliente indicou exatamente 1 livro, esse livro
+entra no bloco "Livros citados na pergunta" do prompt. O texto da pergunta, o formato do prompt e o validador não mudam.
+O `--avaliar-manual` não usa esse histórico: cada pergunta do CSV continua independente.
+
 ## Telas de admin
 
 No entrelinhas_ia não existe admin. Para mostrar telas de admin, remova a variável ConnectionStrings__DefaultConnection e reinicie a API.

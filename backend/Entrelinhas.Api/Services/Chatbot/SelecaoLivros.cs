@@ -63,6 +63,29 @@ public static class SelecaoLivros
             .ToList();
     }
 
+    // Referência ao livro da resposta anterior ("E tem estoque desse livro?"): expressões comparadas como palavras
+    // inteiras na pergunta normalizada. "desse tipo de livro" não conta.
+    public static readonly IReadOnlyList<string> ExpressoesLivroAnterior = new[]
+    {
+        "esse livro", "este livro", "desse livro", "deste livro", "nesse livro", "neste livro",
+        "esse titulo", "este titulo", "dele", "nele"
+    };
+
+    public static bool ReferenciaLivroAnterior(string? pergunta)
+    {
+        var q = TextoNormalizador.Normalizar(pergunta);
+        return ExpressoesLivroAnterior.Any(e => TextoNormalizador.ContemFrase(q, e));
+    }
+
+    // Se a pergunta não cita nenhum livro, mas se refere ao "livro anterior", ele entra como citado
+    // (o máximo de 3 citados continua valendo). Sem livro anterior, ou sem a expressão, nada muda.
+    public static IReadOnlyList<LivroResumo> CitadosComLivroAnterior(
+        IReadOnlyList<LivroResumo> citados, string? pergunta, LivroResumo? livroAnterior)
+    {
+        if (citados.Count > 0 || livroAnterior is null || !ReferenciaLivroAnterior(pergunta)) return citados;
+        return new[] { livroAnterior }.Take(MaximoCitados).ToList();
+    }
+
     // 4.2 Até 8 livros recomendáveis: ativo, com estoque e ainda não comprado.
     // Prioridade: 0 citado na pergunta, 1 preferências, 2 histórico, 3 complemento (mais vendidos).
     // As palavras da pergunta só PRIORIZAM: nunca eliminam candidatos do perfil.

@@ -298,6 +298,7 @@ if (posicaoDataset >= 0)
             Console.WriteLine($"Dataset v2: {m.TotalTreino} exemplos ({m.ExemplosHerdados} herdados, {m.ExemplosNovos} novos: " +
                 $"{m.NovosPorOrigem.RegeneradosDoBanco} regenerados do banco (vendas e perfil), {m.NovosPorOrigem.GenerosInexistentes} gêneros, " +
                 $"{m.NovosPorOrigem.PaginasDificeis} páginas difíceis, {m.NovosPorOrigem.ExploracaoCatalogo} exploração do catálogo, " +
+                $"{m.NovosPorOrigem.CriteriosNaoSuportados} critérios não suportados, " +
                 $"{m.NovosPorOrigem.Feedback} feedback). Hash {m.HashTreino}.");
             Console.WriteLine($"Feedback: {m.Feedback.Revisados} revisados, {m.Feedback.Aprovados} aprovados, {m.Feedback.NaoAprovados} não aprovados " +
                 $"({m.Feedback.AprovadosSemRevisor} sem revisor), {m.Feedback.ExcluidosNaSegundaCamada} excluídos na segunda camada, " +

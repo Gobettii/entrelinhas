@@ -58,7 +58,35 @@ public sealed class BancoPerguntas
         "Quais livros você tem no catalogo?",
         "Quais obras compõem o acervo da livraria?",
         "Me passa uma ideia do que vocês vendem.",
-        "Que tipo de livro dá pra encontrar aqui?"
+        "Que tipo de livro dá pra encontrar aqui?",
+        // Critérios fora do contrato e variação (falhas observadas na sessão de uso)
+        "Queria algo de policial com bastante reviravolta.",
+        "Tem alguma coisa publicada nos anos 90?",
+        "Me indica o livro mais barato que vocês têm.",
+        "me recomende um livro de 2005",
+        "me recomende outros agora",
+        "Você me recomendou o mesmo livro duas vezes"
+    };
+
+    // Banco ADICIONAL, a partir do dataset v2 (não faz parte do Padrao): pedidos com um critério que o contrato não
+    // filtra (ano, preço, nota, editora, idioma, "sentimento"). Resposta: recomendacao pelas preferências, com
+    // criterios {} e um texto que diz que o filtro não existe (GeradorDataset.GerarCriteriosNaoSuportados).
+    public static readonly IReadOnlyList<string> CriteriosNaoSuportados = new[]
+    {
+        "Quero um livro lançado neste ano.",
+        "Tem algum livro publicado antes de 1950?",
+        "Me indica um livro do século passado.",
+        "Procuro um livro barato.",
+        "Qual o livro mais caro da loja?",
+        "Quero o livro mais bem avaliado.",
+        "Me indica um livro com nota alta.",
+        "Tem algum livro da editora Companhia das Letras?",
+        "Quero um livro em inglês.",
+        "Quero um livro emocionante.",
+        "Me indica algo leve para relaxar.",
+        "Quero um livro inspirador.",
+        "Procuro um livro cheio de ação.",
+        "Quero um livro que prenda do começo ao fim."
     };
 
     // Banco ADICIONAL, a partir do dataset v2 (não faz parte do Padrao): pedidos para conhecer o catálogo,

@@ -111,6 +111,11 @@ Exploração do catálogo: pedidos para conhecer a loja ("Me mostra o catálogo 
 formulações), respondidos como recomendacao com os 3 primeiros livros pela pontuação do v1 e `criterios: {}`; 3 por
 cliente de treino (cerca de 24 exemplos), na origem `NovosPorOrigem.ExploracaoCatalogo`.
 
+Critérios não suportados: pedidos por um critério que o contrato não filtra (ano, preço, nota, editora, idioma ou
+"sentimento", banco adicional com 14 formulações), respondidos como recomendacao de 1 a 3 livros pelas preferências,
+com `criterios: {}` e um texto que diz que o filtro não existe, sem afirmar que os livros atendem ao pedido. 3 por
+cliente de treino (cerca de 24 exemplos), na origem `NovosPorOrigem.CriteriosNaoSuportados`, depois da exploração.
+
 Limitação declarada: a resposta sem_resultados por limite de páginas olha só os 8 candidatos do prompt; 13 exemplos
 herdados do v1 têm esse defeito; melhoria futura: a seleção de candidatos considerar o limite de páginas pedido.
 

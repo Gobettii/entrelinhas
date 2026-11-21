@@ -312,6 +312,74 @@ public static class GeradorDataset
         return exemplos;
     }
 
+    public const int CriteriosNaoSuportadosPorCliente = 3;
+
+    // Dataset v2 em diante (banco adicional BancoPerguntas.CriteriosNaoSuportados): pedidos com um critério que o
+    // contrato não filtra. Resposta recomendacao com 1 a 3 livros pela pontuação do v1, criterios {} e um texto que
+    // diz que o filtro não existe, sem afirmar que os livros atendem ao pedido e sem repetir números da pergunta.
+    // 3 formulações por cliente de treino, no último ponto, em rodízio. Só entra o que passa no RespostaValidator.
+    public static IReadOnlyList<ExemploTreino> GerarCriteriosNaoSuportados(
+        IReadOnlyList<LivroResumo> catalogo,
+        IReadOnlyList<ClienteTreino> clientes,
+        IReadOnlyDictionary<int, int> vendidos,
+        OpcoesDataset opcoes)
+    {
+        var deTreino = clientes
+            .Where(c => !opcoes.ClientesForaDoTreino.Contains(c.Codigo))
+            .OrderBy(c => c.Codigo, StringComparer.Ordinal)
+            .ToList();
+        var formulacoes = BancoPerguntas.CriteriosNaoSuportados;
+        var reservadas = BancoPerguntas.PerguntasReservadasAvaliacao.Select(TextoNormalizador.Normalizar).ToHashSet();
+        var vistos = new HashSet<string>();
+        var exemplos = new List<ExemploTreino>();
+
+        for (var c = 0; c < deTreino.Count; c++)
+        {
+            var cliente = deTreino[c];
+            var rng = new Random(StableHash($"{opcoes.Semente}|criterios|{cliente.Codigo}"));
+            var compras = cliente.Compras.OrderBy(x => x.DataCompra).ThenBy(x => x.Livro.Id).ToList();
+            var s = new Situacao(catalogo, cliente, compras, vendidos, BancoPerguntas.Padrao, null);
+
+            for (var j = 0; j < CriteriosNaoSuportadosPorCliente; j++)
+            {
+                var pergunta = formulacoes[(c * CriteriosNaoSuportadosPorCliente + j) % formulacoes.Count];
+                if (reservadas.Contains(TextoNormalizador.Normalizar(pergunta))) continue;
+
+                var ctx = s.Contexto(pergunta);
+                var elegiveis = Pontuar(s, ctx.Candidatos);
+                if (elegiveis.Count == 0) continue;
+
+                var escolhidos = elegiveis.Take(Math.Min(Pick(rng, new[] { 1, 2, 3 }), elegiveis.Count)).ToList();
+                var rascunho = Recomendar(ctx, escolhidos, SemCriterios, TextoCriterioNaoSuportado(rng, escolhidos));
+                rascunho = rascunho with { Regras = rascunho.Regras.Append("criterio_nao_suportado").ToList() };
+
+                var json = SerializarResposta(rascunho);
+                if (!RespostaValidator.Validar(json, rascunho.Contexto, catalogo).Valido) continue;
+
+                var mensagens = PromptBuilder.MontarComResposta(rascunho.Contexto, json);
+                if (!vistos.Add(DatasetExportador.LinhaTreino(mensagens))) continue;
+                exemplos.Add(new ExemploTreino(cliente.Codigo, compras.Count, rascunho.Tipo, rascunho.Contexto, mensagens, rascunho.Regras));
+            }
+        }
+        return exemplos;
+    }
+
+    // Só afirma que o filtro não existe e quais livros sugere; o "gosto por <categoria>" só aparece quando a
+    // categoria do livro é uma preferência do cliente (está nos dados) e há um único livro
+    private static string TextoCriterioNaoSuportado(Random rng, List<Pontuado> escolhidos)
+    {
+        var lista = Juntar(escolhidos.Select(e => Marcador(e.Livro.Id)).ToList());
+        var frases = new List<string>
+        {
+            $"Não tenho esse filtro por aqui, mas posso sugerir {lista}.",
+            $"Esse critério eu não consigo aplicar, então sugiro {lista}."
+        };
+        var unico = escolhidos.Count == 1 ? escolhidos[0] : null;
+        if (unico is not null && unico.Regras.Any(r => r.StartsWith("categoria_preferida")))
+            frases.Add($"Não consigo filtrar por isso, mas {lista} combina com o seu gosto por {unico.Livro.Categoria}.");
+        return Pick(rng, frases);
+    }
+
     public const double MargemDificil = 0.15;
     public const int DificeisPorCliente = 4;
 

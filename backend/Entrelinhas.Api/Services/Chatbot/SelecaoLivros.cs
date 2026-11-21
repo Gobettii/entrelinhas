@@ -86,6 +86,39 @@ public static class SelecaoLivros
         return new[] { livroAnterior }.Take(MaximoCitados).ToList();
     }
 
+    // Pedido de variação ("me indica outro"): expressões comparadas como palavras inteiras na pergunta normalizada
+    public static readonly IReadOnlyList<string> ExpressoesVariacao = new[]
+    {
+        "outro", "outra", "outros", "outras", "diferente", "diferentes", "mais algum", "mais alguma",
+        "mais opcoes", "mais uma opcao", "algo novo"
+    };
+
+    public static bool PedidoDeVariacao(string? pergunta)
+    {
+        var q = TextoNormalizador.Normalizar(pergunta);
+        return ExpressoesVariacao.Any(e => TextoNormalizador.ContemFrase(q, e));
+    }
+
+    // 4.2 com variação: num pedido de variação, os livros das últimas respostas saem dos recomendáveis (a lista é
+    // completada pelos próximos da mesma ordem). Se a exclusão deixaria zero candidatos, ela é ignorada.
+    // Os livros citados na pergunta (4.1) não passam por aqui.
+    public static IReadOnlyList<LivroResumo> SelecionarRecomendaveisComVariacao(
+        IEnumerable<LivroResumo> catalogo,
+        IReadOnlySet<int> idsComprados,
+        string? pergunta,
+        PerfilLeitor perfil,
+        IReadOnlyDictionary<int, int> vendidosPorLivro,
+        IReadOnlyCollection<int>? livrosRecentes)
+    {
+        var lista = catalogo as IReadOnlyList<LivroResumo> ?? catalogo.ToList();
+        var normal = SelecionarRecomendaveis(lista, idsComprados, pergunta, perfil, vendidosPorLivro);
+        if (livrosRecentes is null || livrosRecentes.Count == 0 || !PedidoDeVariacao(pergunta)) return normal;
+
+        var excluidos = idsComprados.Concat(livrosRecentes).ToHashSet();
+        var reduzida = SelecionarRecomendaveis(lista, excluidos, pergunta, perfil, vendidosPorLivro);
+        return reduzida.Count == 0 ? normal : reduzida;
+    }
+
     // 4.2 Até 8 livros recomendáveis: ativo, com estoque e ainda não comprado.
     // Prioridade: 0 citado na pergunta, 1 preferências, 2 histórico, 3 complemento (mais vendidos).
     // As palavras da pergunta só PRIORIZAM: nunca eliminam candidatos do perfil.

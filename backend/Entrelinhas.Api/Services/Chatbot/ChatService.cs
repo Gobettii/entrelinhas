@@ -93,7 +93,16 @@ public class ChatService
             .FirstOrDefaultAsync(ct);
         int? livroAnterior = ultimosLivros is { Count: 1 } ? ultimosLivros[0] : null;
 
-        var execucao = await ExecutarAsync(_candidatos, _ollama, cliente.Id, cliente.Codigo, texto, modelo, ct, livroAnterior);
+        // Livros das 2 últimas respostas do assistente a este cliente (para um pedido de variação)
+        var livrosRecentes = (await _db.MensagensChat.AsNoTracking()
+                .Where(m => m.ClienteId == cliente.Id && m.Papel == PapelMensagem.Assistente)
+                .OrderByDescending(m => m.Id)
+                .Take(2)
+                .Select(m => m.LivroIds)
+                .ToListAsync(ct))
+            .SelectMany(ids => ids).Distinct().ToList();
+
+        var execucao = await ExecutarAsync(_candidatos, _ollama, cliente.Id, cliente.Codigo, texto, modelo, ct, livroAnterior, livrosRecentes);
         var perguntaProtegida = execucao.PerguntaProtegida;
         var selecao = execucao.Selecao;
         var mensagens = execucao.Mensagens;
@@ -142,12 +151,13 @@ public class ChatService
     // livroAnteriorId: livro da última resposta (só o chat passa; a avaliação manual não usa histórico).
     public static async Task<ExecucaoChat> ExecutarAsync(
         CandidatosService candidatos, IOllamaClient ollama, int clienteId, string clienteCodigo, string texto, string modelo,
-        CancellationToken ct = default, int? livroAnteriorId = null)
+        CancellationToken ct = default, int? livroAnteriorId = null, IReadOnlyCollection<int>? livrosRecentes = null)
     {
         // Proteção de dados (contrato, seção 7): o que vai ao modelo e ao banco já está mascarado
         var perguntaProtegida = MascaradorDados.Mascarar(texto).Texto;
 
-        var selecao = await candidatos.SelecionarAsync(clienteId, perguntaProtegida, ct);
+        // livrosRecentes: livros das últimas 2 respostas (só o chat passa; a avaliação manual não usa histórico)
+        var selecao = await candidatos.SelecionarAsync(clienteId, perguntaProtegida, ct, livrosRecentes);
         if (livroAnteriorId is int idAnterior)
         {
             var anterior = selecao.Catalogo.FirstOrDefault(l => l.Id == idAnterior);

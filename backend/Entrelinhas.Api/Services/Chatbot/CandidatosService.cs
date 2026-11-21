@@ -21,7 +21,9 @@ public class CandidatosService
 
     public CandidatosService(ApplicationDbContext db) => _db = db;
 
-    public async Task<ResultadoSelecao> SelecionarAsync(int clienteId, string pergunta, CancellationToken ct = default)
+    // livrosRecentes (opcional): livros das últimas respostas, que saem dos recomendáveis num pedido de variação
+    public async Task<ResultadoSelecao> SelecionarAsync(int clienteId, string pergunta, CancellationToken ct = default,
+        IReadOnlyCollection<int>? livrosRecentes = null)
     {
         // Pedidos que contam como compra: aprovados em diante (reprovados e em processamento não)
         var statusCompra = new[]
@@ -65,7 +67,7 @@ public class CandidatosService
         var perfil = PerfilLeitor.Criar(preferencias, historico.Select(h => h.Livro));
 
         return new ResultadoSelecao(
-            SelecaoLivros.SelecionarRecomendaveis(catalogo, idsComprados, pergunta, perfil, vendidos),
+            SelecaoLivros.SelecionarRecomendaveisComVariacao(catalogo, idsComprados, pergunta, perfil, vendidos, livrosRecentes),
             SelecaoLivros.BuscarCitados(catalogo, pergunta),
             historico,
             preferencias,

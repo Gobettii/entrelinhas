@@ -185,6 +185,12 @@ Cada pergunta é tratada de forma isolada, com uma exceção: se a pergunta não
 entra no bloco "Livros citados na pergunta" do prompt. O texto da pergunta, o formato do prompt e o validador não mudam.
 O `--avaliar-manual` não usa esse histórico: cada pergunta do CSV continua independente.
 
+Pedido de variação: se a pergunta contém "outro", "outra", "outros", "outras", "diferente", "diferentes", "mais algum",
+"mais alguma", "mais opções", "mais uma opção" ou "algo novo" (palavras inteiras), os livros das 2 últimas respostas do
+assistente ao mesmo cliente saem dos candidatos recomendáveis daquela pergunta (a lista é completada pelos próximos).
+Os livros citados na pergunta não são afetados; se a exclusão deixaria zero candidatos, ela é ignorada. O
+`--avaliar-manual` também não usa esse histórico.
+
 ## Telas de admin
 
 No entrelinhas_ia não existe admin. Para mostrar telas de admin, remova a variável ConnectionStrings__DefaultConnection e reinicie a API.

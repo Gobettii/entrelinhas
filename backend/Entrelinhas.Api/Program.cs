@@ -1,5 +1,6 @@
 using Entrelinhas.Api.Data;
 using Entrelinhas.Api.Services;
+using Entrelinhas.Api.Services.Chatbot;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -35,6 +36,7 @@ builder.Services.AddScoped<IEstoqueService, EstoqueService>();
 builder.Services.AddScoped<ICarrinhoService, CarrinhoService>();
 builder.Services.AddScoped<IAnaliseService, AnaliseService>();
 builder.Services.AddScoped<ISeedAnaliseService, SeedAnaliseService>();
+builder.Services.AddScoped<CandidatosService>();
 
 var app = builder.Build();
 

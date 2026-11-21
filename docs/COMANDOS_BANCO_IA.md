@@ -33,6 +33,26 @@ dotnet run -- --gerar-dataset C:\ia\dataset-v1
 No `dotnet ef database update`, uma linha `fail: ... An error occurred using the connection to database 'entrelinhas_ia'`
 na primeira execução é esperada: o EF tenta abrir o banco, vê que ele não existe e o cria.
 
+## Feedback para o treino (Passo 9)
+
+```powershell
+# Histórico de chat de TESTE com avaliações (S003 a S010; nunca S001/S002), sem chamar o Ollama.
+# Imprime "Seed de feedback: N mensagens, M avaliações (U úteis, X não úteis)"; 0 nas execuções seguintes.
+dotnet run -- --seed-feedback
+
+# Arquivos para a revisão humana: feedback-revisao.jsonl (só elegíveis, aprovado:false),
+# feedback-nao-util.jsonl e feedback-resumo.json. Sem pasta, usa feedback-saida (ignorada pelo git).
+dotnet run -- --exportar-feedback C:\ia\feedback-v1
+```
+
+Elegível = útil + `ResultadoValidacao` "ok" + sem dado pessoal (nem cru, nem a marca `[DADO REMOVIDO]`)
++ fora dos clientes da apresentação + `ContextoJson` e `SaidaBruta` presentes + sem prompt repetido.
+Depois da exportação, a revisão humana troca `"aprovado": false` por `true` só nas respostas corretas.
+
+Limitação declarada: a mensagem de teste tem `VersaoModeloId` nulo ("nenhum modelo gerou"), mas conversas reais
+também ficam com nulo enquanto nenhuma versão do modelo estiver ativa. Os arquivos de feedback ficam fora do
+repositório (`*.jsonl` e `feedback-saida/` no `.gitignore`).
+
 ## Subir a API usando o entrelinhas_ia
 
 ```powershell

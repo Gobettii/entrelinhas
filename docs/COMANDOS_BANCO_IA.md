@@ -69,7 +69,12 @@ dotnet run -- --gerar-dataset C:\ia\dataset-v2 --versao v2 --anterior C:\ia\data
 ```
 
 Páginas difíceis: pedidos por páginas (banco adicional, formulações novas) em que o livro preferido do cliente passa do
-limite por até 15%; a resposta indica o melhor livro que cumpre o limite, mesmo fora da categoria preferida.
+limite por até 15%; a resposta indica o melhor livro que cumpre o limite, mesmo fora da categoria preferida. Não entra
+sem_resultados quando o catálogo ativo (com estoque) tem livro que atende o limite; esses descartes ficam no manifesto
+em `DescartadosPaginasDificeis.SemResultadosFalso`.
+
+Limitação declarada: a resposta sem_resultados por limite de páginas olha só os 8 candidatos do prompt; 13 exemplos
+herdados do v1 têm esse defeito; melhoria futura: a seleção de candidatos considerar o limite de páginas pedido.
 
 ## Avaliação manual (perguntas que nunca entram no treino)
 

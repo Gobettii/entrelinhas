@@ -85,6 +85,9 @@ herdados do v1 têm esse defeito; melhoria futura: a seleção de candidatos con
 `C:\ia\avaliacao-manual.csv`, em UTF-8, separador `;`, cabeçalho `cliente;pergunta;tipo_esperado`, cliente S001 ou S002
 e tipo_esperado entre recomendacao, duvida, livro_inexistente, sem_resultados, premissa_inviavel e fora_do_tema.
 
+3 perguntas de exploração do catálogo foram acrescentadas ao conjunto manual DEPOIS de uma falha observada na sessão
+de uso, como casos de regressão.
+
 ```powershell
 # Confere se alguma pergunta do CSV aparece nos datasets (IGUAL = texto normalizado igual;
 # PARECIDA = sobreposição de palavras >= 0,8). Só lê arquivos, não usa o banco nem precisa da variável.

@@ -65,6 +65,7 @@ export default function NavBar() {
                 <Button color="inherit" component={Link} to="/cupons" data-testid="link-nav-cupons">Cupons</Button>
                 <Button color="inherit" component={Link} to="/" data-testid="link-nav-catalogo">Catálogo</Button>
                 <Button color="inherit" component={Link} to="/carrinho" data-testid="link-nav-carrinho">Carrinho</Button>
+                <Button color="inherit" component={Link} to="/assistente" data-testid="link-nav-assistente">Assistente</Button>
               </>
             )
           ) : null}

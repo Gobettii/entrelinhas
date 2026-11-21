@@ -1,0 +1,53 @@
+import Box from "@mui/material/Box";
+import Typography from "@mui/material/Typography";
+import ChatLivroCard from "./ChatLivroCard";
+import ChatFeedback from "./ChatFeedback";
+import type { MensagemChat } from "../types/Chat";
+
+interface ChatMensagemProps {
+  mensagem: MensagemChat;
+  onAvaliar: (mensagemId: number, util: boolean) => Promise<boolean>;
+}
+
+// Cliente à direita, assistente à esquerda (com os livros indicados e o feedback)
+export default function ChatMensagem({ mensagem, onAvaliar }: ChatMensagemProps) {
+  const doCliente = mensagem.papel === "cliente";
+
+  return (
+    <Box
+      sx={{ alignSelf: doCliente ? "flex-end" : "flex-start", maxWidth: { xs: "92%", md: "75%" } }}
+      data-testid={doCliente ? "chat-mensagem-cliente" : "chat-mensagem-assistente"}
+    >
+      <Typography variant="caption" sx={{ color: "text.secondary", display: "block", textAlign: doCliente ? "right" : "left" }}>
+        {doCliente ? "Você" : "Assistente"}
+      </Typography>
+      <Box
+        sx={{
+          backgroundColor: doCliente ? "primary.main" : "background.paper",
+          color: doCliente ? "primary.contrastText" : "text.primary",
+          border: doCliente ? "none" : "1px solid",
+          borderColor: "divider",
+          borderRadius: 2,
+          paddingX: 1.5,
+          paddingY: 1,
+        }}
+      >
+        <Typography variant="body2" sx={{ whiteSpace: "pre-line" }}>
+          {mensagem.texto}
+        </Typography>
+      </Box>
+
+      {!doCliente && mensagem.livros.length > 0 && (
+        <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", marginTop: 1 }}>
+          {mensagem.livros.map((livro) => (
+            <ChatLivroCard key={livro.id} livro={livro} />
+          ))}
+        </Box>
+      )}
+
+      {!doCliente && (
+        <ChatFeedback util={mensagem.util} onAvaliar={(util) => onAvaliar(mensagem.id, util)} />
+      )}
+    </Box>
+  );
+}

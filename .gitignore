@@ -487,3 +487,4 @@ dataset-saida/
 *.gguf
 feedback-saida/
 dataset-v*/
+avaliacao-saida/

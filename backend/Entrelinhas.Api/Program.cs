@@ -52,6 +52,7 @@ builder.Services.AddScoped<DatasetService>();
 builder.Services.AddScoped<FeedbackSeeder>();
 builder.Services.AddScoped<FeedbackService>();
 builder.Services.AddScoped<VendasV2Seeder>();
+builder.Services.AddScoped<AvaliadorManual>();
 
 var app = builder.Build();
 
@@ -60,6 +61,72 @@ string? ValorDe(string opcao)
 {
     var i = Array.IndexOf(args, opcao);
     return i >= 0 && i + 1 < args.Length && !args[i + 1].StartsWith("--") ? args[i + 1] : null;
+}
+
+// Avaliação manual de um modelo: o pipeline do chat, sem gravar nada no banco
+if (args.Contains("--avaliar-manual"))
+{
+    if (!app.Environment.IsDevelopment())
+    {
+        Console.WriteLine("A avaliação manual só roda no ambiente Development.");
+        return;
+    }
+
+    var csvAvaliacao = ValorDe("--avaliar-manual");
+    var modeloAvaliado = ValorDe("--modelo");
+    if (csvAvaliacao is null || modeloAvaliado is null)
+    {
+        Console.WriteLine("Uso: --avaliar-manual <avaliacao-manual.csv> --modelo <nome no Ollama> [--saida <pasta>]");
+        Environment.ExitCode = 1;
+        return;
+    }
+    var pastaAvaliacao = ValorDe("--saida") ?? Path.Combine(Directory.GetCurrentDirectory(), "avaliacao-saida");
+
+    try
+    {
+        using var escopoAvaliacao = app.Services.CreateScope();
+        var avaliador = escopoAvaliacao.ServiceProvider.GetRequiredService<AvaliadorManual>();
+        var linhasAvaliacao = await avaliador.AvaliarAsync(csvAvaliacao, modeloAvaliado);
+        var resumoAvaliacao = AvaliadorManual.Resumir(modeloAvaliado, linhasAvaliacao, DateTime.UtcNow);
+        var (arquivoCsv, arquivoResumo) = await AvaliadorManual.GravarAsync(pastaAvaliacao, modeloAvaliado, linhasAvaliacao, resumoAvaliacao);
+
+        var g = resumoAvaliacao.Geral;
+        Console.WriteLine($"Avaliação de {modeloAvaliado}: {g.Total} perguntas; JSON válido {g.PctJsonValido}%; válido na 1ª tentativa {g.PctValido1aTentativa}%; " +
+            $"válido com a nova tentativa {g.PctValidoFinal}%; tipo correto {g.PctTipoCorreto}%; tempo médio {g.TempoMedioMs} ms.");
+        Console.WriteLine($"Arquivos: {arquivoCsv} e {arquivoResumo}");
+    }
+    catch (InvalidOperationException ex)
+    {
+        Console.WriteLine($"Avaliação não executada: {ex.Message}");
+        Environment.ExitCode = 1;
+    }
+    return;
+}
+
+// Compara resumos de avaliação (só lê arquivos; não usa o banco)
+if (args.Contains("--comparar"))
+{
+    if (!app.Environment.IsDevelopment())
+    {
+        Console.WriteLine("A comparação só roda no ambiente Development.");
+        return;
+    }
+
+    var arquivosResumo = args.SkipWhile(a => a != "--comparar").Skip(1).TakeWhile(a => !a.StartsWith("--")).ToList();
+    try
+    {
+        var tabela = ComparadorAvaliacao.Tabela(arquivosResumo.Select(AvaliadorManual.LerResumo).ToList());
+        var destino = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(arquivosResumo[0]))!, ComparadorAvaliacao.ArquivoComparacao);
+        await File.WriteAllTextAsync(destino, tabela, new System.Text.UTF8Encoding(false));
+        Console.Write(tabela);
+        Console.WriteLine($"Tabela gravada em {destino}");
+    }
+    catch (InvalidOperationException ex)
+    {
+        Console.WriteLine($"Comparação não executada: {ex.Message}");
+        Environment.ExitCode = 1;
+    }
+    return;
 }
 
 // Verifica se perguntas da avaliação manual aparecem nos datasets (só lê arquivos; não usa o banco)

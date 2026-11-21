@@ -49,6 +49,8 @@ builder.Services.AddHttpClient<IOllamaClient, OllamaClient>((sp, http) =>
 builder.Services.AddScoped<ChatService>();
 builder.Services.AddScoped<ChatbotSeeder>();
 builder.Services.AddScoped<DatasetService>();
+builder.Services.AddScoped<FeedbackSeeder>();
+builder.Services.AddScoped<FeedbackService>();
 
 var app = builder.Build();
 
@@ -82,6 +84,40 @@ if (posicaoDataset >= 0)
     using var escopoDataset = app.Services.CreateScope();
     var manifesto = await escopoDataset.ServiceProvider.GetRequiredService<DatasetService>().GerarAsync(pasta);
     Console.WriteLine($"Dataset gerado em {pasta}: {manifesto.TotalTreino} exemplos de treino, {manifesto.TotalAvaliacao} de avaliação (hash {manifesto.HashTreino}).");
+    return;
+}
+
+if (args.Contains("--seed-feedback"))
+{
+    if (!app.Environment.IsDevelopment())
+    {
+        Console.WriteLine("O seed de feedback só roda no ambiente Development.");
+        return;
+    }
+
+    using var escopoSeedFeedback = app.Services.CreateScope();
+    var seedFeedback = await escopoSeedFeedback.ServiceProvider.GetRequiredService<FeedbackSeeder>().ExecutarAsync(DateTime.UtcNow);
+    Console.WriteLine($"Seed de feedback: {seedFeedback.Mensagens} mensagens, {seedFeedback.Avaliacoes} avaliações ({seedFeedback.Uteis} úteis, {seedFeedback.NaoUteis} não úteis)");
+    return;
+}
+
+var posicaoFeedback = Array.IndexOf(args, "--exportar-feedback");
+if (posicaoFeedback >= 0)
+{
+    if (!app.Environment.IsDevelopment())
+    {
+        Console.WriteLine("A exportação de feedback só roda no ambiente Development.");
+        return;
+    }
+
+    var pastaFeedback = posicaoFeedback + 1 < args.Length
+        ? args[posicaoFeedback + 1]
+        : Path.Combine(Directory.GetCurrentDirectory(), "feedback-saida");
+
+    using var escopoFeedback = app.Services.CreateScope();
+    var resumo = await escopoFeedback.ServiceProvider.GetRequiredService<FeedbackService>().ExportarAsync(pastaFeedback);
+    Console.WriteLine($"Feedback exportado em {pastaFeedback}: {resumo.TotalAvaliacoes} avaliações ({resumo.Uteis} úteis, {resumo.NaoUteis} não úteis), {resumo.Elegiveis} elegíveis para revisão.");
+    Console.WriteLine("Exclusões: " + string.Join(", ", resumo.Exclusoes.Select(e => $"{e.Key} = {e.Value}")));
     return;
 }
 

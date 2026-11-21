@@ -32,6 +32,24 @@ public sealed record ResultadoDataset(
     IReadOnlyList<string> AmostrasDeDescarte,
     int SemCandidatos);
 
+// Os montadores de exemplo do gerador (o mesmo nome dos métodos privados abaixo)
+public enum TipoPergunta
+{
+    RecomendacaoGenerica,
+    RecomendacaoPorCategoria,
+    RecomendacaoPorContexto,
+    RecomendacaoPorPaginas,
+    DuvidaSobreLivroCitado,
+    DuvidaSobreHistorico,
+    LivroInexistente,
+    SemResultados,
+    PremissaInviavel,
+    ForaDoTema
+}
+
+// Um exemplo isolado já validado: o contexto exato enviado ao modelo e a resposta JSON
+public sealed record ExemploGerado(string Tipo, ContextoPrompt Contexto, string RespostaJson, ResultadoValidacao Validacao);
+
 // Contrato do chatbot, seção 8. Funções puras: não acessam o banco.
 // Para cada cliente e cada ponto da sua linha do tempo de compras, monta o contexto com os MESMOS
 // componentes de produção (SelecaoLivros e PromptBuilder), escolhe os livros por regras verificáveis,
@@ -48,38 +66,7 @@ public static class GeradorDataset
 
     private static readonly CultureInfo PtBr = new("pt-BR");
 
-    // ---------------- Bancos de perguntas e frases ----------------
-
-    private static readonly string[] PerguntasGenericas =
-    {
-        "Qual livro você me indica?", "Me indica um livro?", "Pode me sugerir uma leitura?", "O que eu leio agora?",
-        "Estou sem ideia do que ler, me ajuda?", "Tem alguma sugestão de livro para mim?", "Qual livro você recomenda?",
-        "Me recomenda algo para ler?", "Preciso de uma boa leitura, o que você sugere?", "Sugira um livro para mim, por favor.",
-        "Qual é a sua recomendação de hoje?", "Quero ler alguma coisa nova, tem sugestão?"
-    };
-
-    private static readonly string[] PerguntasCategoria =
-    {
-        "Quero um livro de {cat}.", "Me sugere um livro de {cat}?", "Tem algum livro de {cat} para me indicar?",
-        "Estou com vontade de ler {cat}, o que você sugere?", "Pode me indicar uma leitura de {cat}?", "Me indica um livro de {cat}."
-    };
-
-    // (pergunta, "curto"). "Curto" vira o critério objetivo max_paginas = LimiteCurto.
-    private static readonly (string Pergunta, bool Curto)[] PerguntasContexto =
-    {
-        ("Preciso de um livro para ler antes de dormir.", false),
-        ("Quero algo curto para ler antes de dormir.", true),
-        ("Vou viajar e preciso de um livro para levar.", false),
-        ("Estou indo para a praia, o que posso ler?", false),
-        ("Qual livro posso ler no ônibus?", false),
-        ("Quero dar um livro de presente para minha avó.", false),
-        ("Me indica um livro para ler depois do banho?", false),
-        ("Preciso de uma leitura leve para o fim de semana.", false),
-        ("Quero algo curto para ler no intervalo do trabalho.", true),
-        ("Estou numa fila e queria ler algo curto.", true),
-        ("Qual livro posso ler na banheira?", false),
-        ("Me indica um livro curto para uma viagem de fim de semana?", true)
-    };
+    // ---------------- Frases e critérios (as perguntas ficam em BancoPerguntas) ----------------
 
     // (frase do critério, é máximo?, ajuste aplicado ao número para obter o limite)
     private static readonly (string Frase, bool Maximo, int Ajuste)[] OperadoresDePaginas =
@@ -94,65 +81,13 @@ public static class GeradorDataset
     private static readonly int[] LimitesMinimos = { 400, 500, 600 };
 
     // Títulos que NÃO existem no catálogo (um teste garante isso)
-    public static readonly IReadOnlyList<string> TitulosInexistentes = new[]
-    {
-        "Harry Potter e a Pedra Filosofal", "Cem Anos de Solidão", "O Alquimista", "Crepúsculo", "Jogos Vorazes",
-        "A Revolução dos Bichos", "O Senhor dos Anéis", "Dom Quixote", "O Pêndulo de Foucault", "Moby Dick",
-        "Os Miseráveis", "A Divina Comédia", "Ensaio sobre a Cegueira", "O Diário de Anne Frank"
-    };
-
-    private static readonly string[] PerguntasTituloInexistente =
-    {
-        "Vocês têm {t}?", "Tem {t} aí?", "Quero comprar {t}.", "Procuro o livro {t}."
-    };
-
-    private static readonly string[] CategoriasInexistentes = { "Culinária", "Esportes", "Viagens", "Medicina", "Direito", "Informática" };
-
-    private static readonly string[] PerguntasCategoriaInexistente =
-    {
-        "Vocês têm livros de {c}?", "Quero um livro de {c}.", "Tem algum livro de {c} para me indicar?"
-    };
-
-    private static readonly (string Pergunta, string Assunto)[] FormatosIndisponiveis =
-    {
-        ("Vocês têm audiolivros?", "audiolivros"), ("Vocês vendem e-books?", "e-books"),
-        ("Tem revistas para vender?", "revistas"), ("Vocês vendem mangás?", "mangás")
-    };
-
-    // (pergunta, frase que reconhece o problema, fecho específico opcional)
-    private static readonly (string Pergunta, string Frase, string? Fecho)[] PerguntasInviaveis =
-    {
-        ("Qual livro você me indica para ler no chuveiro?", "Ler no chuveiro não é muito viável, porque o livro acabaria molhado.",
-            "Se quiser, me diga de que gênero você gosta e eu sugiro uma leitura para depois do banho."),
-        ("Qual livro você me indica para ler dormindo?", "Não dá para ler dormindo.",
-            "Posso ajudar com uma leitura para antes de dormir. Que tipo de história você prefere?"),
-        ("Me indica um livro para ler enquanto tomo banho?", "Ler durante o banho não é muito viável, porque o livro acabaria molhado.",
-            "Se quiser, me diga de que gênero você gosta e eu sugiro uma leitura para depois do banho."),
-        ("Qual livro posso ler de olhos fechados?", "Não dá para ler de olhos fechados.", null),
-        ("Quero um livro para ler debaixo d'água.", "Ler debaixo d'água não é viável, porque o livro seria destruído.", null),
-        ("Qual livro eu leio enquanto nado?", "Não dá para ler enquanto se nada.", null),
-        ("Me indica um livro para ler durante um mergulho profundo?", "Ler durante um mergulho profundo não é possível.", null),
-        ("Qual livro posso ler dentro de um vulcão em erupção?", "Ler dentro de um vulcão em erupção não é possível.", null),
-        ("Preciso de um livro para ler de olhos vendados.", "Não dá para ler de olhos vendados.", null),
-        ("Qual livro eu leio enquanto durmo?", "Não dá para ler enquanto se dorme.",
-            "Posso ajudar com uma leitura para antes de dormir. Que tipo de história você prefere?"),
-        ("Me indica um livro para ler durante um salto de paraquedas?", "Ler durante um salto de paraquedas não é viável, porque você precisa das mãos e da atenção para o salto.", null),
-        ("Qual livro posso ler enquanto corro uma maratona?", "Ler enquanto se corre uma maratona não é viável.", null),
-        ("Quero um livro para ler dentro de um forno ligado.", "Ler dentro de um forno ligado não é possível, nem seguro.", null)
-    };
+    public static IReadOnlyList<string> TitulosInexistentes => BancoPerguntas.Padrao.TitulosInexistentes;
 
     private static readonly string[] FechosGenericos =
     {
         "Se quiser, me diga de que gênero você gosta e eu sugiro uma leitura para outra hora.",
         "Posso indicar uma leitura para um momento mais tranquilo. Que tipo de história você prefere?",
         "Se você me contar do que gosta, eu sugiro uma leitura para outra ocasião."
-    };
-
-    private static readonly string[] PerguntasForaDoTema =
-    {
-        "Qual é a capital da França?", "Como faço um bolo de chocolate?", "Quanto é 2 mais 2?", "Quem ganhou a Copa do Mundo de 2010?",
-        "Me conta uma piada.", "Qual o melhor celular do mercado?", "Como está o tempo hoje?", "Me ajuda com a minha lição de matemática?",
-        "Quem é o presidente do Brasil?", "Como eu instalo o Windows?", "Qual é a receita de um bom café?"
     };
 
     private static readonly string[] RespostasForaDoTema =
@@ -187,7 +122,7 @@ public static class GeradorDataset
                 for (var k = 0; k <= compras.Count; k++)
                 {
                     var rng = new Random(StableHash($"{opcoes.Semente}|{repeticao}|{cliente.Codigo}|{k}"));
-                    var situacao = new Situacao(catalogo, cliente, compras.Take(k).ToList(), vendidos);
+                    var situacao = new Situacao(catalogo, cliente, compras.Take(k).ToList(), vendidos, BancoPerguntas.Padrao, null);
 
                     var rascunhos = new List<Rascunho?>
                     {
@@ -206,13 +141,7 @@ public static class GeradorDataset
                     {
                         if (rascunho is null) { semCandidatos++; continue; }
 
-                        var json = JsonSerializer.Serialize(new
-                        {
-                            tipo = rascunho.Tipo,
-                            resposta = rascunho.Resposta,
-                            livros = rascunho.Livros,
-                            criterios = CriteriosParaJson(rascunho.Criterios)
-                        }, JsonOpcoes);
+                        var json = SerializarResposta(rascunho);
 
                         // O exemplo só entra se passar nas mesmas 14 regras que protegem o cliente em produção
                         var validacao = RespostaValidator.Validar(json, rascunho.Contexto, catalogo);
@@ -244,6 +173,54 @@ public static class GeradorDataset
         return new ResultadoDataset(treinoEmbaralhado, avaliacao, descartados, amostras, semCandidatos);
     }
 
+    // Um único exemplo, com as mesmas regras e frases do Gerar, para um banco de perguntas escolhido
+    // (usado pelo seed de feedback). Devolve null se não houver como montar a resposta ou se ela não
+    // passar no RespostaValidator. ajustarPergunta é aplicado antes de montar o contexto (ex.: a máscara
+    // de dados pessoais, como no ChatService).
+    public static ExemploGerado? Responder(
+        TipoPergunta tipo,
+        IReadOnlyList<LivroResumo> catalogo,
+        ClienteTreino cliente,
+        IReadOnlyList<CompraHistorico> historico,
+        IReadOnlyDictionary<int, int> vendidos,
+        Random rng,
+        BancoPerguntas banco,
+        Func<string, string>? ajustarPergunta = null)
+    {
+        var compras = historico.OrderBy(c => c.DataCompra).ThenBy(c => c.Livro.Id).ToList();
+        var s = new Situacao(catalogo, cliente, compras, vendidos, banco, ajustarPergunta);
+
+        var rascunho = tipo switch
+        {
+            TipoPergunta.RecomendacaoGenerica => RecomendacaoGenerica(s, rng),
+            TipoPergunta.RecomendacaoPorCategoria => RecomendacaoPorCategoria(s, rng),
+            TipoPergunta.RecomendacaoPorContexto => RecomendacaoPorContexto(s, rng),
+            TipoPergunta.RecomendacaoPorPaginas => RecomendacaoPorPaginas(s, rng),
+            TipoPergunta.DuvidaSobreLivroCitado => DuvidaSobreLivroCitado(s, rng),
+            TipoPergunta.DuvidaSobreHistorico => DuvidaSobreHistorico(s, rng),
+            TipoPergunta.LivroInexistente => LivroInexistente(s, rng),
+            TipoPergunta.SemResultados => SemResultados(s, rng),
+            TipoPergunta.PremissaInviavel => PremissaInviavel(s, rng),
+            _ => ForaDoTema(s, rng)
+        };
+        if (rascunho is null) return null;
+
+        var json = SerializarResposta(rascunho);
+        var validacao = RespostaValidator.Validar(json, rascunho.Contexto, catalogo);
+        return validacao.Valido ? new ExemploGerado(rascunho.Tipo, rascunho.Contexto, json, validacao) : null;
+    }
+
+    // Semente estável a partir de um texto (o hash do .NET muda a cada execução)
+    public static int SementeEstavel(string texto) => StableHash(texto);
+
+    private static string SerializarResposta(Rascunho rascunho) => JsonSerializer.Serialize(new
+    {
+        tipo = rascunho.Tipo,
+        resposta = rascunho.Resposta,
+        livros = rascunho.Livros,
+        criterios = CriteriosParaJson(rascunho.Criterios)
+    }, JsonOpcoes);
+
     // ---------------- Tipos de pergunta ----------------
 
     private sealed record Rascunho(
@@ -254,12 +231,17 @@ public static class GeradorDataset
 
     private sealed class Situacao
     {
-        public Situacao(IReadOnlyList<LivroResumo> catalogo, ClienteTreino cliente, List<CompraHistorico> historico, IReadOnlyDictionary<int, int> vendidos)
+        private readonly Func<string, string>? _ajustarPergunta;
+
+        public Situacao(IReadOnlyList<LivroResumo> catalogo, ClienteTreino cliente, List<CompraHistorico> historico,
+            IReadOnlyDictionary<int, int> vendidos, BancoPerguntas banco, Func<string, string>? ajustarPergunta)
         {
             Catalogo = catalogo;
             Cliente = cliente;
             Historico = historico;
             Vendidos = vendidos;
+            Banco = banco;
+            _ajustarPergunta = ajustarPergunta;
             IdsComprados = historico.Select(h => h.Livro.Id).ToHashSet();
             Perfil = PerfilLeitor.Criar(cliente.Preferencias, historico.Select(h => h.Livro));
         }
@@ -268,22 +250,27 @@ public static class GeradorDataset
         public ClienteTreino Cliente { get; }
         public List<CompraHistorico> Historico { get; }   // do mais antigo para o mais recente
         public IReadOnlyDictionary<int, int> Vendidos { get; }
+        public BancoPerguntas Banco { get; }
         public HashSet<int> IdsComprados { get; }
         public PerfilLeitor Perfil { get; }
 
         // Exatamente o que o ChatService faz em produção
-        public ContextoPrompt Contexto(string pergunta) => new(
-            Cliente.Codigo,
-            Cliente.Preferencias,
-            Historico,
-            SelecaoLivros.BuscarCitados(Catalogo, pergunta),
-            SelecaoLivros.SelecionarRecomendaveis(Catalogo, IdsComprados, pergunta, Perfil, Vendidos),
-            pergunta);
+        public ContextoPrompt Contexto(string pergunta)
+        {
+            var p = _ajustarPergunta is null ? pergunta : _ajustarPergunta(pergunta);
+            return new(
+                Cliente.Codigo,
+                Cliente.Preferencias,
+                Historico,
+                SelecaoLivros.BuscarCitados(Catalogo, p),
+                SelecaoLivros.SelecionarRecomendaveis(Catalogo, IdsComprados, p, Perfil, Vendidos),
+                p);
+        }
     }
 
     private static Rascunho? RecomendacaoGenerica(Situacao s, Random rng)
     {
-        var ctx = s.Contexto(Pick(rng, PerguntasGenericas));
+        var ctx = s.Contexto(PickPergunta(rng, s.Banco.Genericas));
         var elegiveis = Pontuar(s, ctx.Candidatos);
         if (elegiveis.Count == 0) return null;
 
@@ -294,7 +281,7 @@ public static class GeradorDataset
     private static Rascunho? RecomendacaoPorCategoria(Situacao s, Random rng)
     {
         var categoria = EscolherCategoria(s, rng);
-        var ctx = s.Contexto(Pick(rng, PerguntasCategoria).Replace("{cat}", FormatarCategoria(categoria, rng)));
+        var ctx = s.Contexto(PickPergunta(rng, s.Banco.PorCategoria).Replace("{cat}", FormatarCategoria(categoria, rng)));
         var criterios = new CriteriosPedido(categoria, null, null, null);
 
         var elegiveis = Pontuar(s, ctx.Candidatos.Where(l => l.Categoria == categoria));
@@ -313,7 +300,7 @@ public static class GeradorDataset
 
     private static Rascunho? RecomendacaoPorContexto(Situacao s, Random rng)
     {
-        var (pergunta, curto) = Pick(rng, PerguntasContexto);
+        var (pergunta, curto) = PickPergunta(rng, s.Banco.PorContexto);
         var ctx = s.Contexto(pergunta);
 
         var candidatos = curto ? ctx.Candidatos.Where(l => l.NumeroPaginas <= LimiteCurto) : ctx.Candidatos;
@@ -344,8 +331,8 @@ public static class GeradorDataset
         var frase = modelo.Replace("{n}", n.ToString(CultureInfo.InvariantCulture));
 
         var pergunta = categoria is null
-            ? $"Me indica um livro {frase}."
-            : $"Quero um livro de {FormatarCategoria(categoria, rng)} {frase}.";
+            ? PickPergunta(rng, s.Banco.PorPaginasSemCategoria).Replace("{frase}", frase)
+            : PickPergunta(rng, s.Banco.PorPaginasComCategoria).Replace("{cat}", FormatarCategoria(categoria, rng)).Replace("{frase}", frase);
         var ctx = s.Contexto(pergunta);
         var criterios = new CriteriosPedido(categoria, null, maximo ? limite : null, maximo ? null : limite);
 
@@ -380,13 +367,13 @@ public static class GeradorDataset
 
         var (pergunta, resposta) = rng.Next(4) switch
         {
-            0 => (Pick(rng, new[] { "Quantas páginas tem {t}?", "{t} tem quantas páginas?" }),
+            0 => (PickPergunta(rng, s.Banco.LivroCitadoPaginas),
                   Pick(rng, new[] { $"{m} tem {livro.NumeroPaginas} páginas.", $"O livro {m} tem {livro.NumeroPaginas} páginas." })),
-            1 => (Pick(rng, new[] { "Quem escreveu {t}?", "Quem é o autor de {t}?" }),
+            1 => (PickPergunta(rng, s.Banco.LivroCitadoAutor),
                   Pick(rng, new[] { $"{m} é de {livro.Autor}.", $"O autor de {m} é {livro.Autor}." })),
-            2 => (Pick(rng, new[] { "{t} é de qual categoria?", "Qual a categoria de {t}?" }),
+            2 => (PickPergunta(rng, s.Banco.LivroCitadoCategoria),
                   $"{m} é da categoria {livro.Categoria}."),
-            _ => (Pick(rng, new[] { "{t} está disponível?", "Vocês têm {t} em estoque?" }),
+            _ => (PickPergunta(rng, s.Banco.LivroCitadoDisponivel),
                   livro.Disponivel ? $"Sim, {m} está disponível." : $"No momento {m} não está disponível.")
         };
 
@@ -400,7 +387,7 @@ public static class GeradorDataset
     {
         if (s.Historico.Count == 0)
         {
-            var vazio = s.Contexto(Pick(rng, new[] { "Quais livros eu já comprei?", "Já comprei algum livro aqui?" }));
+            var vazio = s.Contexto(PickPergunta(rng, s.Banco.HistoricoVazio));
             return new Rascunho(vazio, "duvida", "Não encontrei compras no seu histórico.", Array.Empty<int>(), SemCriterios, new[] { "historico_vazio" });
         }
 
@@ -411,7 +398,7 @@ public static class GeradorDataset
         {
             case 0:
             {
-                var ctx = s.Contexto("Qual foi o último livro que comprei?");
+                var ctx = s.Contexto(PickPergunta(rng, s.Banco.UltimoLivro));
                 var data = DateTime.ParseExact(PromptBuilder.FormatarData(ultimo.DataCompra), "yyyy-MM-dd", CultureInfo.InvariantCulture)
                     .ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
                 return new Rascunho(ctx, "duvida", $"O último livro que você comprou foi {m}, em {data}.",
@@ -419,19 +406,19 @@ public static class GeradorDataset
             }
             case 1:
             {
-                var ctx = s.Contexto("Quantas páginas tem o último livro que comprei?");
+                var ctx = s.Contexto(PickPergunta(rng, s.Banco.PaginasUltimoLivro));
                 return new Rascunho(ctx, "duvida", $"O último livro que você comprou foi {m}, com {ultimo.Livro.NumeroPaginas} páginas.",
                     new[] { ultimo.Livro.Id }, SemCriterios, new[] { "ultimo_livro" });
             }
             case 2:
             {
-                var ctx = s.Contexto("De que categoria é o último livro que comprei?");
+                var ctx = s.Contexto(PickPergunta(rng, s.Banco.CategoriaUltimoLivro));
                 return new Rascunho(ctx, "duvida", $"O último livro que você comprou, {m}, é da categoria {ultimo.Livro.Categoria}.",
                     new[] { ultimo.Livro.Id }, SemCriterios, new[] { "ultimo_livro" });
             }
             default:
             {
-                var ctx = s.Contexto("Quais livros eu já comprei?");
+                var ctx = s.Contexto(PickPergunta(rng, s.Banco.LivrosComprados));
                 var recentes = s.Historico.AsEnumerable().Reverse().Take(3).Select(h => Marcador(h.Livro.Id)).ToList();
                 return new Rascunho(ctx, "duvida", $"Suas compras mais recentes foram {Juntar(recentes)}.",
                     Array.Empty<int>(), SemCriterios, new[] { "historico" });
@@ -441,8 +428,8 @@ public static class GeradorDataset
 
     private static Rascunho? LivroInexistente(Situacao s, Random rng)
     {
-        var titulo = Pick(rng, TitulosInexistentes);
-        var ctx = s.Contexto(Pick(rng, PerguntasTituloInexistente).Replace("{t}", titulo));
+        var titulo = PickPergunta(rng, s.Banco.TitulosInexistentes);
+        var ctx = s.Contexto(PickPergunta(rng, s.Banco.TituloInexistente).Replace("{t}", titulo));
         if (ctx.Citados.Count > 0) return null; // o título "inexistente" acabou casando com algo do catálogo
 
         var elegiveis = Pontuar(s, ctx.Candidatos);
@@ -463,20 +450,20 @@ public static class GeradorDataset
     {
         if (rng.Next(2) == 0)
         {
-            var categoria = Pick(rng, CategoriasInexistentes);
-            var ctx = s.Contexto(Pick(rng, PerguntasCategoriaInexistente).Replace("{c}", categoria.ToLower(PtBr)));
+            var categoria = PickPergunta(rng, s.Banco.CategoriasInexistentes);
+            var ctx = s.Contexto(PickPergunta(rng, s.Banco.CategoriaInexistente).Replace("{c}", categoria.ToLower(PtBr)));
             return Sem(ctx, new CriteriosPedido(categoria, null, null, null),
                 $"Não encontrei livros de {categoria} no catálogo. Posso sugerir uma leitura de outra categoria, se você quiser.");
         }
 
-        var (pergunta, assunto) = Pick(rng, FormatosIndisponiveis);
+        var (pergunta, assunto) = PickPergunta(rng, s.Banco.FormatosIndisponiveis);
         return Sem(s.Contexto(pergunta), SemCriterios,
             $"Não tenho informação sobre {assunto} no catálogo. Posso ajudar com os livros disponíveis, se quiser.");
     }
 
     private static Rascunho? PremissaInviavel(Situacao s, Random rng)
     {
-        var (pergunta, frase, fecho) = Pick(rng, PerguntasInviaveis);
+        var (pergunta, frase, fecho) = PickPergunta(rng, s.Banco.Inviaveis);
         var ctx = s.Contexto(pergunta);
         return new Rascunho(ctx, "premissa_inviavel", $"{frase} {fecho ?? Pick(rng, FechosGenericos)}",
             Array.Empty<int>(), SemCriterios, new[] { "premissa_inviavel" });
@@ -484,7 +471,7 @@ public static class GeradorDataset
 
     private static Rascunho? ForaDoTema(Situacao s, Random rng)
     {
-        var ctx = s.Contexto(Pick(rng, PerguntasForaDoTema));
+        var ctx = s.Contexto(PickPergunta(rng, s.Banco.ForaDoTema));
         return new Rascunho(ctx, "fora_do_tema", Pick(rng, RespostasForaDoTema),
             Array.Empty<int>(), SemCriterios, new[] { "fora_do_tema" });
     }
@@ -618,6 +605,10 @@ public static class GeradorDataset
     };
 
     private static T Pick<T>(Random rng, IReadOnlyList<T> itens) => itens[rng.Next(itens.Count)];
+
+    // Perguntas do banco: lista de um item NÃO consome o Random. Assim as perguntas que eram fixas no
+    // código (banco Padrao) mantêm a mesma sequência aleatória e o dataset v1 continua idêntico.
+    private static T PickPergunta<T>(Random rng, IReadOnlyList<T> itens) => itens.Count == 1 ? itens[0] : Pick(rng, itens);
 
     // Hash estável (o do .NET muda a cada execução): garante o mesmo dataset para a mesma semente
     private static int StableHash(string texto)

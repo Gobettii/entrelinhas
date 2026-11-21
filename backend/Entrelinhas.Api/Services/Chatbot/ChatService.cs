@@ -35,6 +35,11 @@ public class ChatService
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
+    // Formato do ContextoJson gravado: [{"role":"system","content":...},{"role":"user","content":...}]
+    // (o seed de feedback grava pelo mesmo método)
+    public static string SerializarContexto(IReadOnlyList<MensagemPrompt> mensagens) =>
+        JsonSerializer.Serialize(mensagens, JsonContexto);
+
     private readonly ApplicationDbContext _db;
     private readonly CandidatosService _candidatos;
     private readonly IOllamaClient _ollama;
@@ -119,7 +124,7 @@ public class ChatService
             Texto = textoFinal,
             TipoResposta = aprovado?.Resposta?.Tipo,
             LivroIds = livrosIds,
-            ContextoJson = JsonSerializer.Serialize(mensagens, JsonContexto),
+            ContextoJson = SerializarContexto(mensagens),
             SaidaBruta = saidaBruta,
             VersaoModeloId = versao?.Id,
             ResultadoValidacao = motivo,

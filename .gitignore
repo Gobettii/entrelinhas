@@ -485,3 +485,4 @@ $RECYCLE.BIN/
 dataset-saida/
 *.jsonl
 *.gguf
+feedback-saida/

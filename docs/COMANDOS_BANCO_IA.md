@@ -127,6 +127,13 @@ e tipo_esperado entre recomendacao, duvida, livro_inexistente, sem_resultados, p
 3 perguntas de exploração do catálogo foram acrescentadas ao conjunto manual DEPOIS de uma falha observada na sessão
 de uso, como casos de regressão.
 
+As 2 últimas perguntas do conjunto manual ("anos 90" e "mais barato") também foram acrescentadas DEPOIS de uma falha
+observada (o modelo inventou chaves de critério fora do contrato, barradas pela R13), como casos de regressão.
+
+Limitação declarada: pedidos por ano, preço, nota ou editora não são filtrados, porque esses dados não vão no prompt
+(o contrato só filtra categoria, autor, máximo e mínimo de páginas). A resposta esperada é dizer que o filtro não
+existe e sugerir livros pelas preferências do cliente.
+
 ```powershell
 # Confere se alguma pergunta do CSV aparece nos datasets (IGUAL = texto normalizado igual;
 # PARECIDA = sobreposição de palavras >= 0,8). Só lê arquivos, não usa o banco nem precisa da variável.

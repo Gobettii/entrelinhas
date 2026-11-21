@@ -26,9 +26,12 @@ dotnet ef database update --connection $env:ConnectionStrings__DefaultConnection
 # Seed do chatbot: 46 livros, 10 clientes e 34 pedidos na 1ª vez; 0/0/0 nas seguintes
 dotnet run -- --seed-chatbot
 
-# Dataset de treino e avaliação
+# Dataset de treino e avaliação (v1)
 dotnet run -- --gerar-dataset C:\ia\dataset-v1
 ```
+
+Um dataset nunca é sobrescrito: se a pasta de saída já existir com conteúdo, o comando recusa e não grava nada
+(vale para o v1 e para o v2). O `C:\ia\dataset-v1` já existe, então gerar o v1 de novo exige outra pasta.
 
 No `dotnet ef database update`, uma linha `fail: ... An error occurred using the connection to database 'entrelinhas_ia'`
 na primeira execução é esperada: o EF tenta abrir o banco, vê que ele não existe e o cria.
@@ -48,6 +51,26 @@ dotnet run -- --exportar-feedback C:\ia\feedback-v1
 Elegível = útil + `ResultadoValidacao` "ok" + sem dado pessoal (nem cru, nem a marca `[DADO REMOVIDO]`)
 + fora dos clientes da apresentação + `ContextoJson` e `SaidaBruta` presentes + sem prompt repetido.
 Depois da exportação, a revisão humana troca `"aprovado": false` por `true` só nas respostas corretas.
+
+## Dataset v2 cumulativo (Passo 10)
+
+Só depois do seed e da exportação de feedback e da revisão humana do `feedback-revisao.jsonl`
+(`"aprovado": true` e `revisor` preenchido nas respostas boas).
+
+```powershell
+# Novas vendas: 1 ou 2 pedidos ENTREGUE para S003 a S009 (nunca S001/S002; S010 segue sem compras), sem baixa
+# de estoque. Imprime "Seed de vendas v2: N pedidos para M clientes"; 0 nas execuções seguintes.
+dotnet run -- --seed-vendas-v2
+
+# Treino cumulativo: todas as linhas do v1 sem alteração + regenerados do banco (vendas e perfil)
+# + gêneros inexistentes + feedback aprovado. A avaliação é copiada do v1.
+dotnet run -- --gerar-dataset C:\ia\dataset-v2 --versao v2 --anterior C:\ia\dataset-v1 --feedback C:\ia\feedback-v1\feedback-revisao.jsonl
+```
+
+O v2 confere o v1 antes de começar (SHA-256 do `treino.jsonl` igual ao `HashTreino` do manifesto e o mesmo número de
+linhas) e usa a mesma semente e as mesmas repetições dele. A popularidade (vendidos) é congelada na data do v1, para
+os pontos antigos se regenerarem idênticos; só a geração do dataset faz isso, o chat continua usando as vendas atuais.
+Gêneros reservados à avaliação manual (aventura, humor, economia, saúde) não entram no treino.
 
 Limitação declarada: a mensagem de teste tem `VersaoModeloId` nulo ("nenhum modelo gerou"), mas conversas reais
 também ficam com nulo enquanto nenhuma versão do modelo estiver ativa. Os arquivos de feedback ficam fora do

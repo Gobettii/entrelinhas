@@ -30,6 +30,9 @@ public sealed record AnteriorManifesto(string HashTreino, int TotalTreino);
 
 public sealed record NovosPorOrigem(int RegeneradosDoBanco, int GenerosInexistentes, int PaginasDificeis, int Feedback);
 
+// Exemplos difíceis de páginas descartados: sem_resultados que diria "nada atende" havendo livro que atende
+public sealed record DescartadosPaginasDificeis(int SemResultadosFalso);
+
 public sealed record FeedbackNoManifesto(
     int Revisados,
     int Aprovados,
@@ -61,6 +64,7 @@ public sealed record ManifestoDatasetV2(
     IReadOnlyDictionary<string, int> PorCliente,
     IReadOnlyDictionary<string, int> Descartados,
     int SemCandidatos,
+    DescartadosPaginasDificeis DescartadosPaginasDificeis,
     IReadOnlyList<string> Limitacoes);
 
 public sealed record ResultadoDatasetV2(string TreinoTexto, string AvaliacaoTexto, ManifestoDatasetV2 Manifesto);
@@ -173,7 +177,8 @@ public static class DatasetV2
         int comprasNovas,
         DateTime geradoEmUtc,
         IReadOnlyList<ExemploTreino>? paginasDificeis = null,
-        IReadOnlySet<string>? perguntasAvaliacaoManual = null)   // já normalizadas (AvaliacaoManual.PerguntasNormalizadas)
+        IReadOnlySet<string>? perguntasAvaliacaoManual = null,   // já normalizadas (AvaliacaoManual.PerguntasNormalizadas)
+        int paginasSemResultadosFalso = 0)                        // ResultadoPaginasDificeis.SemResultadosFalso
     {
         if (opcoes.Semente != anterior.Semente || opcoes.Repeticoes != anterior.Repeticoes)
             throw new InvalidOperationException(
@@ -263,6 +268,7 @@ public static class DatasetV2
             todas.GroupBy(d => DatasetExportador.Pseudonimo(segredo, d.Cliente)).OrderBy(g => g.Key, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count()),
             regenerados.Descartados.OrderBy(d => d.Key, StringComparer.Ordinal).ToDictionary(d => d.Key, d => d.Value),
             regenerados.SemCandidatos,
+            new DescartadosPaginasDificeis(paginasSemResultadosFalso),
             Limitacoes);
 
         return new ResultadoDatasetV2(treinoTexto, anterior.AvaliacaoTexto, manifesto);

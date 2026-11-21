@@ -47,6 +47,9 @@ public enum TipoPergunta
     ForaDoTema
 }
 
+// Exemplos difíceis de páginas e quantos foram descartados por sem_resultados falso
+public sealed record ResultadoPaginasDificeis(IReadOnlyList<ExemploTreino> Exemplos, int SemResultadosFalso);
+
 // Um exemplo isolado já validado: o contexto exato enviado ao modelo e a resposta JSON
 public sealed record ExemploGerado(string Tipo, ContextoPrompt Contexto, string RespostaJson, ResultadoValidacao Validacao);
 
@@ -260,10 +263,20 @@ public static class GeradorDataset
         IReadOnlyList<LivroResumo> catalogo,
         IReadOnlyList<ClienteTreino> clientes,
         IReadOnlyDictionary<int, int> vendidos,
+        OpcoesDataset opcoes) =>
+        GerarPaginasDificeisComDescartes(catalogo, clientes, vendidos, opcoes).Exemplos;
+
+    // Também conta os descartados: sem_resultados "falso" = a resposta diria que nada atende, mas o catálogo ativo
+    // (com estoque) tem um livro que atende o limite. Acontece porque a resposta olha só os 8 candidatos do prompt.
+    public static ResultadoPaginasDificeis GerarPaginasDificeisComDescartes(
+        IReadOnlyList<LivroResumo> catalogo,
+        IReadOnlyList<ClienteTreino> clientes,
+        IReadOnlyDictionary<int, int> vendidos,
         OpcoesDataset opcoes)
     {
         var reservadas = BancoPerguntas.PerguntasReservadasAvaliacao.Select(TextoNormalizador.Normalizar).ToHashSet();
         var exemplos = new List<ExemploTreino>();
+        var semResultadosFalso = 0;
 
         foreach (var cliente in clientes.Where(c => !opcoes.ClientesForaDoTreino.Contains(c.Codigo)).OrderBy(c => c.Codigo, StringComparer.Ordinal))
         {
@@ -280,6 +293,12 @@ public static class GeradorDataset
                 var rascunho = PaginasComLimite(s, rng, c.Pergunta, c.Frase, c.Maximo, c.Limite, c.Curto);
                 if (rascunho is null || !PreferidoPassaDoLimitePorPouco(s, rascunho.Contexto, c.Maximo, c.Limite)) continue;
 
+                if (rascunho.Tipo == "sem_resultados" && ExisteNoCatalogo(catalogo, c.Maximo, c.Limite))
+                {
+                    semResultadosFalso++;
+                    continue;
+                }
+
                 rascunho = rascunho with { Regras = rascunho.Regras.Append("paginas_dificil").ToList() };
                 var json = SerializarResposta(rascunho);
                 if (!RespostaValidator.Validar(json, rascunho.Contexto, catalogo).Valido) continue;
@@ -289,8 +308,12 @@ public static class GeradorDataset
                 gerados++;
             }
         }
-        return exemplos;
+        return new ResultadoPaginasDificeis(exemplos, semResultadosFalso);
     }
+
+    // Algum livro ativo e com estoque atende o limite?
+    private static bool ExisteNoCatalogo(IReadOnlyList<LivroResumo> catalogo, bool maximo, int limite) =>
+        catalogo.Any(l => l.Disponivel && (maximo ? l.NumeroPaginas <= limite : l.NumeroPaginas >= limite));
 
     private sealed record CenarioPaginas(string Pergunta, string Frase, bool Maximo, int Limite, bool Curto);
 

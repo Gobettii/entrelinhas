@@ -32,6 +32,12 @@ public class ApplicationDbContext : DbContext
     public DbSet<ItemCarrinho> ItensCarrinho { get; set; } = null!;
     public DbSet<LogOperacao> LogsOperacao { get; set; } = null!;
 
+    // RNF0044 (IA): chatbot de recomendação
+    public DbSet<PreferenciaCliente> PreferenciasCliente { get; set; } = null!;
+    public DbSet<MensagemChat> MensagensChat { get; set; } = null!;
+    public DbSet<FeedbackResposta> FeedbacksResposta { get; set; } = null!;
+    public DbSet<VersaoModelo> VersoesModelo { get; set; } = null!;
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -57,6 +63,29 @@ public class ApplicationDbContext : DbContext
         modelBuilder.Entity<Notificacao>().HasIndex(n => n.ClienteId);
         modelBuilder.Entity<ItemCarrinho>().HasIndex(c => new { c.ClienteId, c.LivroId }).IsUnique();
         modelBuilder.Entity<ItemCarrinho>().HasIndex(c => new { c.LivroId, c.ExpiraEm });
+
+        // RNF0044 (IA): chatbot de recomendação
+        modelBuilder.Entity<PreferenciaCliente>()
+            .HasIndex(p => new { p.ClienteId, p.Tipo, p.Valor }).IsUnique();
+
+        modelBuilder.Entity<MensagemChat>()
+            .HasIndex(m => new { m.ClienteId, m.DataCriacao });
+        modelBuilder.Entity<MensagemChat>()
+            .Property(m => m.ContextoJson).HasColumnType("jsonb");
+        modelBuilder.Entity<MensagemChat>()
+            .HasOne(m => m.VersaoModelo)
+            .WithMany()
+            .HasForeignKey(m => m.VersaoModeloId);
+
+        // Uma avaliação por resposta (reavaliar altera a existente)
+        modelBuilder.Entity<FeedbackResposta>()
+            .HasIndex(f => f.MensagemChatId).IsUnique();
+
+        modelBuilder.Entity<VersaoModelo>().HasIndex(v => v.Nome).IsUnique();
+        modelBuilder.Entity<VersaoModelo>().Property(v => v.Metricas).HasColumnType("jsonb");
+        // O banco garante que só existe uma versão ativa
+        modelBuilder.Entity<VersaoModelo>()
+            .HasIndex(v => v.Ativa).IsUnique().HasFilter("\"Ativa\" = true");
     }
 
     // RNF0012 - registra data, hora, usuário e dados de toda inserção/alteração

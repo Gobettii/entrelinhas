@@ -91,6 +91,33 @@ dotnet run -- --verificar-avaliacao C:\ia\avaliacao-manual.csv --datasets C:\ia\
 Limitação declarada: a verificação é por texto (igualdade normalizada e sobreposição de palavras). Ela não detecta
 paráfrases de significado, como "Tem algo de aventura?" e "Quero uma história de aventuras"; essa revisão é humana.
 
+## Avaliar modelos com o conjunto manual e comparar
+
+Precisa do banco `entrelinhas_ia` (variável acima) e do Ollama com o modelo carregado. Não grava nada no banco:
+usa o mesmo pipeline do chat (máscara, candidatos, prompt, Ollama, validação com nova tentativa), mas com o modelo
+informado em `--modelo`, e não o da versão ativa.
+
+```powershell
+dotnet run -- --avaliar-manual C:\ia\avaliacao-manual.csv --modelo entrelinhas-rec:v1 --saida C:\ia\avaliacao
+dotnet run -- --avaliar-manual C:\ia\avaliacao-manual.csv --modelo entrelinhas-rec:v2 --saida C:\ia\avaliacao
+
+# Tabela Markdown (uma coluna por modelo + diferença entre a última e a primeira); grava comparacao.md
+# na pasta do primeiro resumo. Só lê arquivos.
+dotnet run -- --comparar C:\ia\avaliacao\resumo-entrelinhas-rec-v1.json C:\ia\avaliacao\resumo-entrelinhas-rec-v2.json
+```
+
+Saída de cada avaliação (o ":" do nome do modelo vira "-"): `avaliacao-<modelo>.csv`, com uma linha por pergunta, e
+`resumo-<modelo>.json`, com as métricas gerais e por tipo esperado. Definições:
+- **json_valido**: a última saída do modelo é um objeto JSON.
+- **valido_1a_tentativa / valido_final**: passou em todas as regras (R1 a R14) na 1ª tentativa / na 1ª ou na nova.
+- **tipo_obtido / tipo_correto**: o `tipo` da última saída parseável, comparado com o tipo esperado (mesmo que a
+  resposta tenha sido barrada por outra regra).
+- **motivo_falha**: a regra da última tentativa que falhou (ou "ollama: ..."); vazio se nenhuma falhou.
+- **premissa_inviavel com livros vazio**: entre as perguntas com tipo esperado premissa_inviavel, a última saída
+  parseável traz `livros: []`.
+- **recomendações validadas que satisfazem os critérios**: é 100% por construção, porque a regra R14 já barra a
+  recomendação que não satisfaz os critérios declarados; serve como conferência.
+
 O v2 confere o v1 antes de começar (SHA-256 do `treino.jsonl` igual ao `HashTreino` do manifesto e o mesmo número de
 linhas) e usa a mesma semente e as mesmas repetições dele. A popularidade (vendidos) é congelada na data do v1, para
 os pontos antigos se regenerarem idênticos; só a geração do dataset faz isso, o chat continua usando as vendas atuais.

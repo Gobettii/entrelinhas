@@ -8,7 +8,9 @@ import ChatListaMensagens from "../components/ChatListaMensagens";
 import ChatEntrada from "../components/ChatEntrada";
 import { useSessao } from "../contexts/SessaoContext";
 import { avaliarResposta, enviarPergunta, erroDoChat, listarMensagens } from "../services/chat";
-import type { MensagemChat } from "../types/Chat";
+import { adicionarPreferencia, erroDePreferencia } from "../services/preferencias";
+import type { MensagemChat, MensagemChatTela } from "../types/Chat";
+import type { SugestaoPreferencia } from "../types/Preferencia";
 
 const SUGESTOES = [
   "Quero um livro de fantasia",
@@ -21,7 +23,7 @@ export default function AssistenteLeitura() {
   const { usuarioAtual } = useSessao();
   const clienteId = Number(usuarioAtual?.id);
 
-  const [mensagens, setMensagens] = useState<MensagemChat[]>([]);
+  const [mensagens, setMensagens] = useState<MensagemChatTela[]>([]);
   const [carregandoHistorico, setCarregandoHistorico] = useState(true);
   const [pergunta, setPergunta] = useState("");
   const [enviando, setEnviando] = useState(false);
@@ -71,6 +73,7 @@ export default function AssistenteLeitura() {
           dataCriacao: new Date().toISOString(),
           livros: resposta.livros,
           util: null,
+          sugestoesPreferencia: resposta.sugestoesPreferencia,
         },
       ]);
     } catch (err) {
@@ -89,6 +92,17 @@ export default function AssistenteLeitura() {
       return true;
     } catch (err) {
       setErro(erroDoChat(err, "Não foi possível registrar sua avaliação. Tente novamente."));
+      return false;
+    }
+  }
+
+  // Critério (e): a preferência sugerida pela conversa só é gravada quando o cliente confirma
+  async function handleSalvarPreferencia(sugestao: SugestaoPreferencia): Promise<boolean> {
+    try {
+      await adicionarPreferencia(clienteId, { tipo: sugestao.tipo, valor: sugestao.valor, origem: "Conversa" });
+      return true;
+    } catch (err) {
+      setErro(erroDePreferencia(err, "Não foi possível salvar a preferência. Tente novamente."));
       return false;
     }
   }
@@ -142,7 +156,13 @@ export default function AssistenteLeitura() {
             <Typography variant="body2" sx={{ color: "text.secondary" }}>Carregando conversa...</Typography>
           </Box>
         ) : (
-          <ChatListaMensagens mensagens={mensagens} enviando={enviando} onAvaliar={handleAvaliar} vazio={boasVindas} />
+          <ChatListaMensagens
+            mensagens={mensagens}
+            enviando={enviando}
+            onAvaliar={handleAvaliar}
+            onSalvarPreferencia={handleSalvarPreferencia}
+            vazio={boasVindas}
+          />
         )}
         <ChatEntrada
           valor={pergunta}

@@ -1,4 +1,5 @@
 // RNF0044 (IA): espelha os DTOs de ChatService.cs (JSON em camelCase)
+import type { SugestaoPreferencia } from "./Preferencia";
 
 export type PapelMensagem = "cliente" | "assistente";
 
@@ -17,6 +18,7 @@ export interface RespostaChat {
   texto: string;
   tipo: string | null;
   livros: LivroChat[];
+  sugestoesPreferencia: SugestaoPreferencia[];
 }
 
 // GET /api/chat/{clienteId}/mensagens
@@ -27,4 +29,9 @@ export interface MensagemChat {
   dataCriacao: string;
   livros: LivroChat[];
   util: boolean | null;
+}
+
+// Mensagem como a tela guarda: as sugestões só vêm na resposta recém-recebida, não no histórico
+export interface MensagemChatTela extends MensagemChat {
+  sugestoesPreferencia?: SugestaoPreferencia[];
 }

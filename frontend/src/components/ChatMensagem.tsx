@@ -2,15 +2,18 @@ import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
 import ChatLivroCard from "./ChatLivroCard";
 import ChatFeedback from "./ChatFeedback";
-import type { MensagemChat } from "../types/Chat";
+import ChatSugestoesPreferencia from "./ChatSugestoesPreferencia";
+import type { MensagemChatTela } from "../types/Chat";
+import type { SugestaoPreferencia } from "../types/Preferencia";
 
 interface ChatMensagemProps {
-  mensagem: MensagemChat;
+  mensagem: MensagemChatTela;
   onAvaliar: (mensagemId: number, util: boolean) => Promise<boolean>;
+  onSalvarPreferencia: (sugestao: SugestaoPreferencia) => Promise<boolean>;
 }
 
-// Cliente à direita, assistente à esquerda (com os livros indicados e o feedback)
-export default function ChatMensagem({ mensagem, onAvaliar }: ChatMensagemProps) {
+// Cliente à direita, assistente à esquerda (com os livros indicados, sugestões de preferência e o feedback)
+export default function ChatMensagem({ mensagem, onAvaliar, onSalvarPreferencia }: ChatMensagemProps) {
   const doCliente = mensagem.papel === "cliente";
 
   return (
@@ -43,6 +46,10 @@ export default function ChatMensagem({ mensagem, onAvaliar }: ChatMensagemProps)
             <ChatLivroCard key={livro.id} livro={livro} />
           ))}
         </Box>
+      )}
+
+      {!doCliente && mensagem.sugestoesPreferencia && mensagem.sugestoesPreferencia.length > 0 && (
+        <ChatSugestoesPreferencia sugestoes={mensagem.sugestoesPreferencia} onSalvar={onSalvarPreferencia} />
       )}
 
       {!doCliente && (

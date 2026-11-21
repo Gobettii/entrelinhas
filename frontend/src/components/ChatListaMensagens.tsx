@@ -3,17 +3,19 @@ import Box from "@mui/material/Box";
 import CircularProgress from "@mui/material/CircularProgress";
 import Typography from "@mui/material/Typography";
 import ChatMensagem from "./ChatMensagem";
-import type { MensagemChat } from "../types/Chat";
+import type { MensagemChatTela } from "../types/Chat";
+import type { SugestaoPreferencia } from "../types/Preferencia";
 
 interface ChatListaMensagensProps {
-  mensagens: MensagemChat[];
+  mensagens: MensagemChatTela[];
   enviando: boolean;
   onAvaliar: (mensagemId: number, util: boolean) => Promise<boolean>;
+  onSalvarPreferencia: (sugestao: SugestaoPreferencia) => Promise<boolean>;
   // Exibido quando ainda não há mensagens (boas-vindas e sugestões)
   vazio?: ReactNode;
 }
 
-export default function ChatListaMensagens({ mensagens, enviando, onAvaliar, vazio }: ChatListaMensagensProps) {
+export default function ChatListaMensagens({ mensagens, enviando, onAvaliar, onSalvarPreferencia, vazio }: ChatListaMensagensProps) {
   const listaRef = useRef<HTMLDivElement>(null);
 
   // Rola só a área de mensagens (não a página) até a última mensagem
@@ -34,7 +36,7 @@ export default function ChatListaMensagens({ mensagens, enviando, onAvaliar, vaz
       {mensagens.length === 0 && !enviando && vazio}
 
       {mensagens.map((mensagem) => (
-        <ChatMensagem key={mensagem.id} mensagem={mensagem} onAvaliar={onAvaliar} />
+        <ChatMensagem key={mensagem.id} mensagem={mensagem} onAvaliar={onAvaliar} onSalvarPreferencia={onSalvarPreferencia} />
       ))}
 
       {enviando && (

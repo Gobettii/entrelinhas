@@ -63,6 +63,40 @@ string? ValorDe(string opcao)
     return i >= 0 && i + 1 < args.Length && !args[i + 1].StartsWith("--") ? args[i + 1] : null;
 }
 
+// Leva as decisões da planilha de revisão para um jsonl NOVO (só lê e grava arquivos; não usa o banco)
+if (args.Contains("--aplicar-revisao"))
+{
+    if (!app.Environment.IsDevelopment())
+    {
+        Console.WriteLine("A aplicação da revisão só roda no ambiente Development.");
+        return;
+    }
+
+    var csvRevisao = ValorDe("--aplicar-revisao");
+    var jsonlRevisao = ValorDe("--jsonl");
+    var revisor = ValorDe("--revisor");
+    if (csvRevisao is null || jsonlRevisao is null || revisor is null)
+    {
+        Console.WriteLine("Uso: --aplicar-revisao <feedback-revisao.csv> --jsonl <feedback-revisao.jsonl> --revisor <nome>");
+        Environment.ExitCode = 1;
+        return;
+    }
+
+    try
+    {
+        var r = await RevisaoFeedback.AplicarAsync(csvRevisao, jsonlRevisao, revisor);
+        Console.WriteLine($"Revisão aplicada: {r.Linhas} linhas, {r.Aprovadas} aprovadas, {r.NaoAprovadas} não aprovadas, {r.SemDecisao} sem decisão");
+        if (r.ForaDoCsv > 0) Console.WriteLine($"{r.ForaDoCsv} linhas do jsonl não estavam na planilha e foram mantidas como estavam.");
+        Console.WriteLine($"Arquivo: {r.Arquivo}");
+    }
+    catch (Exception ex) when (ex is InvalidOperationException or System.Text.Json.JsonException)
+    {
+        Console.WriteLine($"Revisão não aplicada: {ex.Message}");
+        Environment.ExitCode = 1;
+    }
+    return;
+}
+
 // Avaliação manual de um modelo: o pipeline do chat, sem gravar nada no banco
 if (args.Contains("--avaliar-manual"))
 {

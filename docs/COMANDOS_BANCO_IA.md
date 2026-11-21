@@ -50,7 +50,22 @@ dotnet run -- --exportar-feedback C:\ia\feedback-v1
 
 Elegível = útil + `ResultadoValidacao` "ok" + sem dado pessoal (nem cru, nem a marca `[DADO REMOVIDO]`)
 + fora dos clientes da apresentação + `ContextoJson` e `SaidaBruta` presentes + sem prompt repetido.
-Depois da exportação, a revisão humana troca `"aprovado": false` por `true` só nas respostas corretas.
+
+A exportação grava também `feedback-revisao.csv` (UTF-8 com BOM, abre no Excel), com uma linha por elegível na mesma
+ordem do jsonl: `feedbackId;origem;tipo;pergunta;resposta;aprovado;observacao`. `origem` é `sem-modelo` (dado de teste,
+sem versão do modelo) ou o nome da versão que respondeu (ex.: `entrelinhas-rec:v1`); `resposta` é o texto que o cliente
+viu. Na revisão humana, preencha `aprovado` com `sim` só nas respostas corretas, naturais e sem dado pessoal
+(`nao` ou vazio = não aprovada) e, se quiser, a `observacao`. Depois:
+
+```powershell
+# Grava C:\ia\feedback-v1\feedback-revisado.jsonl (arquivo NOVO; o feedback-revisao.jsonl original não muda)
+dotnet run -- --aplicar-revisao C:\ia\feedback-v1\feedback-revisao.csv --jsonl C:\ia\feedback-v1\feedback-revisao.jsonl --revisor "Matheus"
+```
+
+`sim` (sem diferença de maiúsculas ou acento) vira `"aprovado": true` e `"revisor"`; `nao` ou vazio viram `false`, com a
+observação preservada. A planilha é recusada, sem gravar nada, se algum `aprovado` não for sim/nao/vazio, se um
+`feedbackId` não existir no jsonl ou se aparecer repetido. Se o `feedback-revisado.jsonl` já existir, o comando recusa.
+O dataset v2 usa o revisado: `--feedback C:\ia\feedback-v1\feedback-revisado.jsonl`.
 
 ## Dataset v2 cumulativo (Passo 10)
 

@@ -40,6 +40,8 @@ public static class FeedbackExportador
     public const string ArquivoRevisao = "feedback-revisao.jsonl";
     public const string ArquivoNaoUtil = "feedback-nao-util.jsonl";
     public const string ArquivoResumo = "feedback-resumo.json";
+    public const string ArquivoRevisaoCsv = "feedback-revisao.csv";   // planilha para a revisão humana
+    public const string CabecalhoRevisaoCsv = "feedbackId;origem;tipo;pergunta;resposta;aprovado;observacao";
     public const string SemModelo = "sem-modelo";
 
     // Ordem de verificação: cada útil excluída conta um único motivo, o primeiro que falhar
@@ -68,6 +70,24 @@ public static class FeedbackExportador
     };
 
     private static readonly UTF8Encoding Utf8SemBom = new(false);
+    private static readonly UTF8Encoding Utf8ComBom = new(true); // a planilha abre direto no Excel
+
+    // Uma linha por elegível, na ordem do feedback-revisao.jsonl. origem = nome da versão do modelo que respondeu,
+    // ou "sem-modelo" (VersaoModeloId nulo: dado de teste). resposta = o texto final que o cliente viu.
+    // aprovado e observacao saem vazios para o revisor preencher.
+    public static string CsvRevisao(IEnumerable<RegistroFeedback> elegiveis)
+    {
+        var sb = new StringBuilder(CabecalhoRevisaoCsv).Append('\n');
+        foreach (var r in elegiveis)
+        {
+            sb.Append(CsvTexto.Linha(new[]
+            {
+                r.FeedbackId.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                r.VersaoModelo ?? SemModelo, r.TipoResposta, r.Pergunta, r.Resposta, "", ""
+            })).Append('\n');
+        }
+        return sb.ToString();
+    }
 
     public static ClassificacaoFeedback Classificar(IEnumerable<RegistroFeedback> registros, IReadOnlySet<string> clientesDaApresentacao)
     {
@@ -146,6 +166,7 @@ public static class FeedbackExportador
             c.Exclusoes);
 
         await File.WriteAllTextAsync(Path.Combine(pasta, ArquivoRevisao), revisao.ToString(), Utf8SemBom, ct);
+        await File.WriteAllTextAsync(Path.Combine(pasta, ArquivoRevisaoCsv), CsvRevisao(c.Elegiveis), Utf8ComBom, ct);
         await File.WriteAllTextAsync(Path.Combine(pasta, ArquivoNaoUtil), naoUtil.ToString(), Utf8SemBom, ct);
         await File.WriteAllTextAsync(Path.Combine(pasta, ArquivoResumo), JsonSerializer.Serialize(resumo, JsonResumo), Utf8SemBom, ct);
         return resumo;

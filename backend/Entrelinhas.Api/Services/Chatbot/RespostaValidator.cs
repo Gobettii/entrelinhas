@@ -122,12 +122,21 @@ public static class RespostaValidator
         return ResultadoValidacao.Ok(resposta, Renderizar(resposta.Resposta, porId));
     }
 
-    // Troca cada {{livro:ID}} por "Título, de Autor", lidos do banco (e nunca escritos pelo modelo)
-    public static string Renderizar(string resposta, IReadOnlyDictionary<int, LivroResumo> catalogo) =>
-        Marcador.Replace(resposta, m =>
-            int.TryParse(m.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && catalogo.TryGetValue(id, out var livro)
-                ? $"{livro.Titulo}, de {livro.Autor}"
-                : m.Value);
+    // Troca cada {{livro:ID}} por "Título, de Autor", lidos do banco (e nunca escritos pelo modelo).
+    // Se o texto já cita o autor daquele livro (fora dos marcadores, comparação normalizada), usa só o título,
+    // para não repetir: "O autor de {{livro:15}} é Frank Herbert." -> "O autor de Duna é Frank Herbert."
+    public static string Renderizar(string resposta, IReadOnlyDictionary<int, LivroResumo> catalogo)
+    {
+        var textoSemMarcadores = TextoNormalizador.Normalizar(Marcador.Replace(resposta, " "));
+        return Marcador.Replace(resposta, m =>
+        {
+            if (!int.TryParse(m.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var id) || !catalogo.TryGetValue(id, out var livro))
+                return m.Value;
+            return TextoNormalizador.ContemFrase(textoSemMarcadores, TextoNormalizador.Normalizar(livro.Autor))
+                ? livro.Titulo
+                : $"{livro.Titulo}, de {livro.Autor}";
+        });
+    }
 
     private static (int Minimo, int Maximo) Limites(string tipo) => tipo switch
     {

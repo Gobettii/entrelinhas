@@ -51,6 +51,7 @@ builder.Services.AddScoped<ChatbotSeeder>();
 builder.Services.AddScoped<DatasetService>();
 builder.Services.AddScoped<FeedbackSeeder>();
 builder.Services.AddScoped<FeedbackService>();
+builder.Services.AddScoped<VendasV2Seeder>();
 
 var app = builder.Build();
 
@@ -84,6 +85,20 @@ if (posicaoDataset >= 0)
     using var escopoDataset = app.Services.CreateScope();
     var manifesto = await escopoDataset.ServiceProvider.GetRequiredService<DatasetService>().GerarAsync(pasta);
     Console.WriteLine($"Dataset gerado em {pasta}: {manifesto.TotalTreino} exemplos de treino, {manifesto.TotalAvaliacao} de avaliação (hash {manifesto.HashTreino}).");
+    return;
+}
+
+if (args.Contains("--seed-vendas-v2"))
+{
+    if (!app.Environment.IsDevelopment())
+    {
+        Console.WriteLine("O seed de vendas v2 só roda no ambiente Development.");
+        return;
+    }
+
+    using var escopoVendas = app.Services.CreateScope();
+    var vendas = await escopoVendas.ServiceProvider.GetRequiredService<VendasV2Seeder>().ExecutarAsync(DateTime.UtcNow);
+    Console.WriteLine($"Seed de vendas v2: {vendas.Pedidos} pedidos para {vendas.Clientes} clientes");
     return;
 }
 

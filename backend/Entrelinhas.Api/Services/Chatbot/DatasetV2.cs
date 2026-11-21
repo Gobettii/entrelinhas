@@ -37,6 +37,7 @@ public sealed record FeedbackNoManifesto(
     int AprovadosSemRevisor,
     int ExcluidosNaSegundaCamada,
     IReadOnlyDictionary<string, int> ExclusoesSegundaCamada,
+    int ExcluidosPorAvaliacaoManual,   // pergunta igual (normalizada) a uma do arquivo de avaliação manual
     IReadOnlyList<int> Incluidos);
 
 public sealed record ManifestoDatasetV2(
@@ -171,7 +172,8 @@ public static class DatasetV2
         int comprasConsideradas,
         int comprasNovas,
         DateTime geradoEmUtc,
-        IReadOnlyList<ExemploTreino>? paginasDificeis = null)
+        IReadOnlyList<ExemploTreino>? paginasDificeis = null,
+        IReadOnlySet<string>? perguntasAvaliacaoManual = null)   // já normalizadas (AvaliacaoManual.PerguntasNormalizadas)
     {
         if (opcoes.Semente != anterior.Semente || opcoes.Repeticoes != anterior.Repeticoes)
             throw new InvalidOperationException(
@@ -203,11 +205,19 @@ public static class DatasetV2
         var incluidos = new List<int>();
         var aprovados = 0;
         var semRevisor = 0;
+        var excluidosAvaliacao = 0;
         foreach (var f in feedback)
         {
             if (f.Aprovado != true) continue;
             if (string.IsNullOrWhiteSpace(f.Revisor)) { semRevisor++; continue; }
             aprovados++;
+
+            // Perguntas reservadas para a avaliação manual nunca entram no treino
+            if (perguntasAvaliacaoManual is not null && PerguntaReservada(f, perguntasAvaliacaoManual))
+            {
+                excluidosAvaliacao++;
+                continue;
+            }
 
             var motivo = MotivoExclusaoFeedback(f, pseudonimosApresentacao);
             if (motivo is null)
@@ -248,7 +258,7 @@ public static class DatasetV2
             anterior.GeradoEmUtc,
             new FeedbackNoManifesto(
                 feedback.Count, aprovados, feedback.Count - aprovados, semRevisor,
-                exclusoes.Values.Sum(), exclusoes, incluidos),
+                exclusoes.Values.Sum(), exclusoes, excluidosAvaliacao, incluidos),
             todas.GroupBy(d => d.Tipo).OrderBy(g => g.Key, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count()),
             todas.GroupBy(d => DatasetExportador.Pseudonimo(segredo, d.Cliente)).OrderBy(g => g.Key, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count()),
             regenerados.Descartados.OrderBy(d => d.Key, StringComparer.Ordinal).ToDictionary(d => d.Key, d => d.Value),
@@ -279,6 +289,14 @@ public static class DatasetV2
     }
 
     // ---------------- Apoio ----------------
+
+    // A pergunta do feedback (campo "pergunta" ou a linha "Pergunta:" do prompt) é uma das reservadas?
+    private static bool PerguntaReservada(FeedbackRevisado f, IReadOnlySet<string> reservadas)
+    {
+        if (f.Pergunta is not null && reservadas.Contains(TextoNormalizador.Normalizar(f.Pergunta))) return true;
+        var usuario = f.Mensagens?.FirstOrDefault(m => m.Role == "user")?.Content;
+        return usuario is not null && reservadas.Contains(TextoNormalizador.Normalizar(PerguntaDoPrompt(usuario)));
+    }
 
     // Segunda camada para o feedback aprovado: estrutura, dado pessoal e clientes da apresentação
     private static string? MotivoExclusaoFeedback(FeedbackRevisado f, IReadOnlySet<string> pseudonimosApresentacao)

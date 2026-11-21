@@ -55,6 +55,61 @@ builder.Services.AddScoped<VendasV2Seeder>();
 
 var app = builder.Build();
 
+// Valor que vem logo depois de uma opção de linha de comando (null se ausente ou se o próximo item for outra opção)
+string? ValorDe(string opcao)
+{
+    var i = Array.IndexOf(args, opcao);
+    return i >= 0 && i + 1 < args.Length && !args[i + 1].StartsWith("--") ? args[i + 1] : null;
+}
+
+// Verifica se perguntas da avaliação manual aparecem nos datasets (só lê arquivos; não usa o banco)
+if (args.Contains("--verificar-avaliacao"))
+{
+    var arquivoAvaliacao = ValorDe("--verificar-avaliacao");
+    var inicioPastas = Array.IndexOf(args, "--datasets");
+    var pastasDatasets = inicioPastas < 0 ? new List<string>() : args.Skip(inicioPastas + 1).TakeWhile(a => !a.StartsWith("--")).ToList();
+    if (arquivoAvaliacao is null || pastasDatasets.Count == 0)
+    {
+        Console.WriteLine("Uso: --verificar-avaliacao <avaliacao-manual.csv> --datasets <pasta1> [<pasta2> ...]");
+        Environment.ExitCode = 2;
+        return;
+    }
+
+    try
+    {
+        var leitura = AvaliacaoManual.Ler(arquivoAvaliacao);
+        if (!leitura.Valida)
+        {
+            foreach (var erro in leitura.Erros) Console.WriteLine($"CSV inválido: {erro}");
+            Environment.ExitCode = 2;
+            return;
+        }
+
+        var doDataset = new List<(string Origem, string Pergunta)>();
+        foreach (var pasta in pastasDatasets)
+        foreach (var nome in new[] { DatasetExportador.ArquivoTreino, DatasetExportador.ArquivoAvaliacao })
+        {
+            var arquivo = Path.Combine(pasta, nome);
+            if (!File.Exists(arquivo)) throw new InvalidOperationException($"Arquivo não encontrado: '{arquivo}'.");
+            doDataset.AddRange(AvaliacaoManual.PerguntasDoJsonl(arquivo).Select(p => (arquivo, p)));
+        }
+
+        var coincidencias = AvaliacaoManual.Verificar(leitura.Perguntas, doDataset);
+        foreach (var c in coincidencias)
+            Console.WriteLine($"{c.Tipo} | manual: {c.PerguntaManual} | dataset: {c.PerguntaDataset} | {c.Origem}" +
+                (c.Tipo == AvaliacaoManual.Parecida ? $" | similaridade {c.Similaridade:0.00}" : ""));
+        var iguais = coincidencias.Count(c => c.Tipo == AvaliacaoManual.Igual);
+        Console.WriteLine($"Verificação: {leitura.Perguntas.Count} perguntas, {iguais} iguais, {coincidencias.Count - iguais} parecidas.");
+        Environment.ExitCode = iguais > 0 ? 1 : 0;
+    }
+    catch (InvalidOperationException ex)
+    {
+        Console.WriteLine(ex.Message);
+        Environment.ExitCode = 2;
+    }
+    return;
+}
+
 if (args.Contains("--seed-chatbot"))
 {
     if (!app.Environment.IsDevelopment())
@@ -76,13 +131,6 @@ if (posicaoDataset >= 0)
     {
         Console.WriteLine("A geração do dataset só roda no ambiente Development.");
         return;
-    }
-
-    // Valor que vem logo depois de uma opção (null se ausente ou se o próximo item for outra opção)
-    string? ValorDe(string opcao)
-    {
-        var i = Array.IndexOf(args, opcao);
-        return i >= 0 && i + 1 < args.Length && !args[i + 1].StartsWith("--") ? args[i + 1] : null;
     }
 
     var pasta = ValorDe("--gerar-dataset") ?? Path.Combine(Directory.GetCurrentDirectory(), "dataset-saida");
@@ -108,12 +156,21 @@ if (posicaoDataset >= 0)
                 return;
             }
 
-            var m = await datasetService.GerarV2Async(pasta, anterior, feedback);
+            var excluirPerguntas = ValorDe("--excluir-perguntas");
+            if (args.Contains("--excluir-perguntas") && excluirPerguntas is null)
+            {
+                Console.WriteLine("Informe o arquivo depois de --excluir-perguntas (ex.: C:\\ia\\avaliacao-manual.csv).");
+                Environment.ExitCode = 1;
+                return;
+            }
+
+            var m = await datasetService.GerarV2Async(pasta, anterior, feedback, excluirPerguntas);
             Console.WriteLine($"Dataset v2: {m.TotalTreino} exemplos ({m.ExemplosHerdados} herdados, {m.ExemplosNovos} novos: " +
                 $"{m.NovosPorOrigem.RegeneradosDoBanco} regenerados do banco (vendas e perfil), {m.NovosPorOrigem.GenerosInexistentes} gêneros, " +
                 $"{m.NovosPorOrigem.PaginasDificeis} páginas difíceis, {m.NovosPorOrigem.Feedback} feedback). Hash {m.HashTreino}.");
             Console.WriteLine($"Feedback: {m.Feedback.Revisados} revisados, {m.Feedback.Aprovados} aprovados, {m.Feedback.NaoAprovados} não aprovados " +
-                $"({m.Feedback.AprovadosSemRevisor} sem revisor), {m.Feedback.ExcluidosNaSegundaCamada} excluídos na segunda camada.");
+                $"({m.Feedback.AprovadosSemRevisor} sem revisor), {m.Feedback.ExcluidosNaSegundaCamada} excluídos na segunda camada, " +
+                $"{m.Feedback.ExcluidosPorAvaliacaoManual} excluídos por estarem na avaliação manual.");
         }
         else
         {

@@ -38,14 +38,17 @@ public class DatasetService
 
     // Dataset v2 cumulativo (contrato, seções 8 e 9). A popularidade (vendidos) é congelada na data do dataset
     // anterior: assim os pontos antigos se regeneram idênticos e só entram como novos os pontos que de fato mudaram.
+    // arquivoExcluirPerguntas (opcional): CSV de avaliação manual; feedback com essas perguntas não entra
     public async Task<ManifestoDatasetV2> GerarV2Async(
-        string pasta, string pastaAnterior, string arquivoFeedback, string prefixoClientes = "S", CancellationToken ct = default)
+        string pasta, string pastaAnterior, string arquivoFeedback, string? arquivoExcluirPerguntas = null,
+        string prefixoClientes = "S", CancellationToken ct = default)
     {
         DatasetV2.GarantirPastaDiferenteDaAnterior(pasta, pastaAnterior);
         DatasetExportador.GarantirPastaDeSaidaVazia(pasta);
 
         var anterior = DatasetV2.LerAnterior(pastaAnterior);
         var feedback = DatasetV2.LerFeedback(arquivoFeedback);
+        var reservadas = arquivoExcluirPerguntas is null ? null : AvaliacaoManual.PerguntasNormalizadas(arquivoExcluirPerguntas);
         var (catalogo, clientes, vendidos) = await CarregarAsync(prefixoClientes, anterior.GeradoEmUtc, ct);
 
         var opcoes = Opcoes(anterior.Semente, anterior.Repeticoes);
@@ -56,7 +59,7 @@ public class DatasetService
         var compras = clientes.SelectMany(c => c.Compras).ToList();
         var resultado = DatasetV2.Combinar(
             anterior, opcoes, regenerados, generos, feedback, Segredo,
-            compras.Count, compras.Count(c => c.DataCompra > anterior.GeradoEmUtc), DateTime.UtcNow, paginas);
+            compras.Count, compras.Count(c => c.DataCompra > anterior.GeradoEmUtc), DateTime.UtcNow, paginas, reservadas);
 
         return await DatasetV2.GravarAsync(pasta, anterior, resultado, ct);
     }

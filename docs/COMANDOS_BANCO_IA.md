@@ -9,10 +9,29 @@ tem prioridade sobre o arquivo e vale **só para a janela do PowerShell** onde f
 
 Antes de rodar: a API precisa estar parada (o `dotnet run` recompila e a porta 5128 fica ocupada).
 
+## Smart App Control
+
+Nesta máquina o Smart App Control do Windows está ligado. Ele bloqueia o `Entrelinhas.Api.exe`, o "apphost" que o
+`dotnet run` gera a cada compilação: o arquivo é novo, não tem assinatura nem reputação, e aparece o erro
+"Uma política de Controle de Aplicativo bloqueou este arquivo". A DLL da API não é bloqueada, porque é carregada pelo
+`dotnet.exe` (assinado); por isso o `dotnet build` e o `dotnet test` funcionam.
+
+Solução, sem mexer em nenhuma configuração de segurança do Windows nem no `.csproj`: em toda janela do PowerShell,
+antes de qualquer `dotnet run` (inclusive para subir a API na apresentação), defina
+
+```powershell
+$env:UseAppHost = "false"
+```
+
+O MSBuild lê variáveis de ambiente como propriedades: com isso o `.exe` não é gerado e o `dotnet run` inicia a API
+pelo `dotnet.exe` com a DLL. Se precisar, as alternativas equivalentes são `dotnet run -p:UseAppHost=false` ou
+`dotnet bin\Debug\net10.0\Entrelinhas.Api.dll <opções>`.
+
 ## Apontar para o entrelinhas_ia (PowerShell)
 
 ```powershell
 cd C:\Users\mathe\OneDrive\Documentos\entrelinhas\backend\Entrelinhas.Api
+$env:UseAppHost = "false"   # Smart App Control (ver acima)
 $env:ASPNETCORE_ENVIRONMENT = "Development"
 $env:ConnectionStrings__DefaultConnection = "Host=localhost;Port=5432;Database=entrelinhas_ia;Username=postgres;Password=<SUA_SENHA_LOCAL>"
 ```
@@ -80,7 +99,7 @@ dotnet run -- --seed-vendas-v2
 # Treino cumulativo: todas as linhas do v1 sem alteração + regenerados do banco (vendas e perfil)
 # + gêneros inexistentes + páginas difíceis + feedback aprovado. A avaliação é copiada do v1.
 # --excluir-perguntas (opcional): feedback com pergunta da avaliação manual não entra (contado no manifesto).
-dotnet run -- --gerar-dataset C:\ia\dataset-v2 --versao v2 --anterior C:\ia\dataset-v1 --feedback C:\ia\feedback-v1\feedback-revisao.jsonl --excluir-perguntas C:\ia\avaliacao-manual.csv
+dotnet run -- --gerar-dataset C:\ia\dataset-v2 --versao v2 --anterior C:\ia\dataset-v1 --feedback C:\ia\feedback-v1\feedback-revisado.jsonl --excluir-perguntas C:\ia\avaliacao-manual.csv
 ```
 
 Páginas difíceis: pedidos por páginas (banco adicional, formulações novas) em que o livro preferido do cliente passa do

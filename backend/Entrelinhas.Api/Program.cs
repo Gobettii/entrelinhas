@@ -46,8 +46,43 @@ builder.Services.AddHttpClient<IOllamaClient, OllamaClient>((sp, http) =>
     http.Timeout = TimeSpan.FromSeconds(opcoes.TimeoutSegundos);
 });
 builder.Services.AddScoped<ChatService>();
+builder.Services.AddScoped<ChatbotSeeder>();
+builder.Services.AddScoped<DatasetService>();
 
 var app = builder.Build();
+
+if (args.Contains("--seed-chatbot"))
+{
+    if (!app.Environment.IsDevelopment())
+    {
+        Console.WriteLine("O seed do chatbot só roda no ambiente Development.");
+        return;
+    }
+
+    using var escopo = app.Services.CreateScope();
+    var resultado = await escopo.ServiceProvider.GetRequiredService<ChatbotSeeder>().ExecutarAsync();
+    Console.WriteLine($"Seed do chatbot: {resultado.LivrosCriados} livros, {resultado.ClientesCriados} clientes e {resultado.PedidosCriados} pedidos criados.");
+    return;
+}
+
+var posicaoDataset = Array.IndexOf(args, "--gerar-dataset");
+if (posicaoDataset >= 0)
+{
+    if (!app.Environment.IsDevelopment())
+    {
+        Console.WriteLine("A geração do dataset só roda no ambiente Development.");
+        return;
+    }
+
+    var pasta = posicaoDataset + 1 < args.Length
+        ? args[posicaoDataset + 1]
+        : Path.Combine(Directory.GetCurrentDirectory(), "dataset-saida");
+
+    using var escopoDataset = app.Services.CreateScope();
+    var manifesto = await escopoDataset.ServiceProvider.GetRequiredService<DatasetService>().GerarAsync(pasta);
+    Console.WriteLine($"Dataset gerado em {pasta}: {manifesto.TotalTreino} exemplos de treino, {manifesto.TotalAvaliacao} de avaliação (hash {manifesto.HashTreino}).");
+    return;
+}
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())

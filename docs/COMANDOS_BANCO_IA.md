@@ -73,6 +73,10 @@ limite por até 15%; a resposta indica o melhor livro que cumpre o limite, mesmo
 sem_resultados quando o catálogo ativo (com estoque) tem livro que atende o limite; esses descartes ficam no manifesto
 em `DescartadosPaginasDificeis.SemResultadosFalso`.
 
+Exploração do catálogo: pedidos para conhecer a loja ("Me mostra o catálogo de vocês.", banco adicional com 10
+formulações), respondidos como recomendacao com os 3 primeiros livros pela pontuação do v1 e `criterios: {}`; 3 por
+cliente de treino (cerca de 24 exemplos), na origem `NovosPorOrigem.ExploracaoCatalogo`.
+
 Limitação declarada: a resposta sem_resultados por limite de páginas olha só os 8 candidatos do prompt; 13 exemplos
 herdados do v1 têm esse defeito; melhoria futura: a seleção de candidatos considerar o limite de páginas pedido.
 

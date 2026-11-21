@@ -52,7 +52,29 @@ public sealed class BancoPerguntas
     public static readonly IReadOnlyList<string> PerguntasReservadasAvaliacao = new[]
     {
         "Quero um livro curto para ler no intervalo.",
-        "Quero um livro de aventura."
+        "Quero um livro de aventura.",
+        // Exploração do catálogo (falha observada na sessão de uso: voltou como duvida com 3 livros)
+        "Quais são os títulos da loja?",
+        "Quais livros você tem no catalogo?",
+        "Quais obras compõem o acervo da livraria?",
+        "Me passa uma ideia do que vocês vendem.",
+        "Que tipo de livro dá pra encontrar aqui?"
+    };
+
+    // Banco ADICIONAL, a partir do dataset v2 (não faz parte do Padrao): pedidos para conhecer o catálogo,
+    // respondidos como recomendacao com 3 livros (GeradorDataset.GerarExploracaoCatalogo)
+    public static readonly IReadOnlyList<string> ExploracaoCatalogo = new[]
+    {
+        "Me mostra o catálogo de vocês.",
+        "O que tem disponível para comprar?",
+        "Que livros estão à venda?",
+        "Quero dar uma olhada no que vocês oferecem.",
+        "Me apresenta alguns livros da loja.",
+        "Quais títulos vocês têm por aí?",
+        "Pode listar alguns livros que vocês vendem?",
+        "Tô só olhando, o que vocês têm de interessante?",
+        "Mostra aí o que tem na prateleira.",
+        "O que posso comprar aqui?"
     };
 
     // Banco ADICIONAL, a partir do dataset v2 (não faz parte do Padrao): pedidos por páginas com formulações novas,

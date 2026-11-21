@@ -28,7 +28,7 @@ public sealed record FeedbackRevisado(
 
 public sealed record AnteriorManifesto(string HashTreino, int TotalTreino);
 
-public sealed record NovosPorOrigem(int RegeneradosDoBanco, int GenerosInexistentes, int PaginasDificeis, int Feedback);
+public sealed record NovosPorOrigem(int RegeneradosDoBanco, int GenerosInexistentes, int PaginasDificeis, int ExploracaoCatalogo, int Feedback);
 
 // Exemplos difíceis de páginas descartados: sem_resultados que diria "nada atende" havendo livro que atende
 public sealed record DescartadosPaginasDificeis(int SemResultadosFalso);
@@ -71,7 +71,8 @@ public sealed record ResultadoDatasetV2(string TreinoTexto, string AvaliacaoText
 
 // Contrato v2.1, seções 8 e 9: dataset CUMULATIVO. Ordem do treino: 1) todas as linhas do anterior, sem
 // alteração; 2) regenerados do banco (vendas e perfil) que ainda não estavam lá; 3) gêneros inexistentes;
-// 4) páginas difíceis; 5) feedback aprovado na revisão humana. Sem duplicatas (chave = SHA-256 da linha).
+// 4) páginas difíceis; 5) exploração do catálogo; 6) feedback aprovado na revisão humana.
+// Sem duplicatas (chave = SHA-256 da linha).
 public static class DatasetV2
 {
     public const string Versao = "v2";
@@ -178,7 +179,8 @@ public static class DatasetV2
         DateTime geradoEmUtc,
         IReadOnlyList<ExemploTreino>? paginasDificeis = null,
         IReadOnlySet<string>? perguntasAvaliacaoManual = null,   // já normalizadas (AvaliacaoManual.PerguntasNormalizadas)
-        int paginasSemResultadosFalso = 0)                        // ResultadoPaginasDificeis.SemResultadosFalso
+        int paginasSemResultadosFalso = 0,                        // ResultadoPaginasDificeis.SemResultadosFalso
+        IReadOnlyList<ExemploTreino>? exploracaoCatalogo = null)
     {
         if (opcoes.Semente != anterior.Semente || opcoes.Repeticoes != anterior.Repeticoes)
             throw new InvalidOperationException(
@@ -202,6 +204,7 @@ public static class DatasetV2
         var nRegenerados = Acrescentar(regenerados.Treino.Select(e => DatasetExportador.LinhaTreino(e.Mensagens)));
         var nGeneros = Acrescentar(generos.Select(e => DatasetExportador.LinhaTreino(e.Mensagens)));
         var nPaginas = Acrescentar((paginasDificeis ?? Array.Empty<ExemploTreino>()).Select(e => DatasetExportador.LinhaTreino(e.Mensagens)));
+        var nExploracao = Acrescentar((exploracaoCatalogo ?? Array.Empty<ExemploTreino>()).Select(e => DatasetExportador.LinhaTreino(e.Mensagens)));
 
         // Feedback: revisão humana + segunda camada
         var pseudonimosApresentacao = ChatbotSeedDados.ClientesDaApresentacao
@@ -243,7 +246,7 @@ public static class DatasetV2
         var linhasTreino = Linhas(treinoTexto);
         var linhasAvaliacao = Linhas(anterior.AvaliacaoTexto);
         var todas = linhasTreino.Concat(linhasAvaliacao).Select(DescreverLinha).ToList();
-        var novos = nRegenerados + nGeneros + nPaginas + incluidos.Count;
+        var novos = nRegenerados + nGeneros + nPaginas + nExploracao + incluidos.Count;
 
         var manifesto = new ManifestoDatasetV2(
             PromptBuilder.VersaoContrato,
@@ -257,7 +260,7 @@ public static class DatasetV2
             new AnteriorManifesto(anterior.HashTreino, anterior.TotalTreino),
             anterior.TotalTreino,
             novos,
-            new NovosPorOrigem(nRegenerados, nGeneros, nPaginas, incluidos.Count),
+            new NovosPorOrigem(nRegenerados, nGeneros, nPaginas, nExploracao, incluidos.Count),
             comprasConsideradas,
             comprasNovas,
             anterior.GeradoEmUtc,

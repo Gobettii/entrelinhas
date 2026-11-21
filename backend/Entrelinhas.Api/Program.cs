@@ -234,7 +234,8 @@ if (posicaoDataset >= 0)
             var m = await datasetService.GerarV2Async(pasta, anterior, feedback, excluirPerguntas);
             Console.WriteLine($"Dataset v2: {m.TotalTreino} exemplos ({m.ExemplosHerdados} herdados, {m.ExemplosNovos} novos: " +
                 $"{m.NovosPorOrigem.RegeneradosDoBanco} regenerados do banco (vendas e perfil), {m.NovosPorOrigem.GenerosInexistentes} gêneros, " +
-                $"{m.NovosPorOrigem.PaginasDificeis} páginas difíceis, {m.NovosPorOrigem.Feedback} feedback). Hash {m.HashTreino}.");
+                $"{m.NovosPorOrigem.PaginasDificeis} páginas difíceis, {m.NovosPorOrigem.ExploracaoCatalogo} exploração do catálogo, " +
+                $"{m.NovosPorOrigem.Feedback} feedback). Hash {m.HashTreino}.");
             Console.WriteLine($"Feedback: {m.Feedback.Revisados} revisados, {m.Feedback.Aprovados} aprovados, {m.Feedback.NaoAprovados} não aprovados " +
                 $"({m.Feedback.AprovadosSemRevisor} sem revisor), {m.Feedback.ExcluidosNaSegundaCamada} excluídos na segunda camada, " +
                 $"{m.Feedback.ExcluidosPorAvaliacaoManual} excluídos por estarem na avaliação manual.");

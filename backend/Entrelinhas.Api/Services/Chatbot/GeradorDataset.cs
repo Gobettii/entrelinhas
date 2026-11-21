@@ -252,6 +252,66 @@ public static class GeradorDataset
         return exemplos;
     }
 
+    public const int ExploracaoPorCliente = 3;
+
+    // Frases novas e curtas que só afirmam o que está nos dados (sem "mais vendidos", sem categoria)
+    private static readonly string[] FrasesExploracao =
+    {
+        "Posso começar sugerindo {lista}.",
+        "Aqui vão algumas opções: {lista}.",
+        "Separei três títulos para você: {lista}."
+    };
+
+    // Dataset v2 em diante (banco adicional BancoPerguntas.ExploracaoCatalogo): pedidos para conhecer o catálogo,
+    // respondidos como recomendacao com os 3 primeiros livros pela mesma pontuação do v1 (Pontuar), criterios {}.
+    // 3 formulações por cliente de treino, no último ponto, em rodízio. Só entra o que passa no RespostaValidator.
+    public static IReadOnlyList<ExemploTreino> GerarExploracaoCatalogo(
+        IReadOnlyList<LivroResumo> catalogo,
+        IReadOnlyList<ClienteTreino> clientes,
+        IReadOnlyDictionary<int, int> vendidos,
+        OpcoesDataset opcoes)
+    {
+        var deTreino = clientes
+            .Where(c => !opcoes.ClientesForaDoTreino.Contains(c.Codigo))
+            .OrderBy(c => c.Codigo, StringComparer.Ordinal)
+            .ToList();
+        var formulacoes = BancoPerguntas.ExploracaoCatalogo;
+        var reservadas = BancoPerguntas.PerguntasReservadasAvaliacao.Select(TextoNormalizador.Normalizar).ToHashSet();
+        var vistos = new HashSet<string>();
+        var exemplos = new List<ExemploTreino>();
+
+        for (var c = 0; c < deTreino.Count; c++)
+        {
+            var cliente = deTreino[c];
+            var rng = new Random(StableHash($"{opcoes.Semente}|exploracao|{cliente.Codigo}"));
+            var compras = cliente.Compras.OrderBy(x => x.DataCompra).ThenBy(x => x.Livro.Id).ToList();
+            var s = new Situacao(catalogo, cliente, compras, vendidos, BancoPerguntas.Padrao, null);
+
+            for (var j = 0; j < ExploracaoPorCliente; j++)
+            {
+                var pergunta = formulacoes[(c * ExploracaoPorCliente + j) % formulacoes.Count];
+                if (reservadas.Contains(TextoNormalizador.Normalizar(pergunta))) continue;
+
+                var ctx = s.Contexto(pergunta);
+                var elegiveis = Pontuar(s, ctx.Candidatos);
+                if (elegiveis.Count < 3) continue;
+
+                var escolhidos = elegiveis.Take(3).ToList();
+                var texto = Pick(rng, FrasesExploracao).Replace("{lista}", Juntar(escolhidos.Select(e => Marcador(e.Livro.Id)).ToList()));
+                var rascunho = Recomendar(ctx, escolhidos, SemCriterios, texto);
+                rascunho = rascunho with { Regras = rascunho.Regras.Append("exploracao_catalogo").ToList() };
+
+                var json = SerializarResposta(rascunho);
+                if (!RespostaValidator.Validar(json, rascunho.Contexto, catalogo).Valido) continue;
+
+                var mensagens = PromptBuilder.MontarComResposta(rascunho.Contexto, json);
+                if (!vistos.Add(DatasetExportador.LinhaTreino(mensagens))) continue;
+                exemplos.Add(new ExemploTreino(cliente.Codigo, compras.Count, rascunho.Tipo, rascunho.Contexto, mensagens, rascunho.Regras));
+            }
+        }
+        return exemplos;
+    }
+
     public const double MargemDificil = 0.15;
     public const int DificeisPorCliente = 4;
 

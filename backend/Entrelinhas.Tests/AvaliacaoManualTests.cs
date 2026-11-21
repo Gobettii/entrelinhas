@@ -127,22 +127,22 @@ public class AvaliacaoManualTests
         var v1 = GeradorDataset.Gerar(catalogo, clientes, vendidos, CenarioDataset.Opcoes());
         var doDataset = v1.Treino.Concat(v1.Avaliacao).Select(e => ("v1", e.Contexto.Pergunta));
 
-        Assert.Empty(AvaliacaoManual.Verificar(Manuais(BancoPerguntas.PerguntasReservadasAvaliacao.ToArray()), doDataset)
-            .Where(c => c.Tipo == AvaliacaoManual.Igual));
+        Assert.DoesNotContain(AvaliacaoManual.Verificar(Manuais(BancoPerguntas.PerguntasReservadasAvaliacao.ToArray()), doDataset),
+            c => c.Tipo == AvaliacaoManual.Igual);
     }
 
     // ---------- Exclusão do feedback no dataset v2 ----------
 
     [Fact]
-    public void V2_FeedbackComPerguntaDaAvaliacaoManualEhExcluidoEContado()
+    public async Task V2_FeedbackComPerguntaDaAvaliacaoManualEhExcluidoEContado()
     {
         var (catalogo, clientes, vendidos) = CenarioDataset.Criar();
         var opcoes = CenarioDataset.Opcoes();
         var pastaV1 = CenarioDataset.PastaTemporaria("v1-avaliacao");
         try
         {
-            DatasetExportador.ExportarAsync(GeradorDataset.Gerar(catalogo, clientes, vendidos, opcoes), clientes, pastaV1, opcoes,
-                CenarioDataset.Segredo, new DateTime(2026, 11, 21, 4, 0, 0, DateTimeKind.Utc)).GetAwaiter().GetResult();
+            await DatasetExportador.ExportarAsync(GeradorDataset.Gerar(catalogo, clientes, vendidos, opcoes), clientes, pastaV1, opcoes,
+                CenarioDataset.Segredo, new DateTime(2026, 11, 21, 4, 0, 0, DateTimeKind.Utc));
             var anterior = DatasetV2.LerAnterior(pastaV1);
 
             FeedbackRevisado Fb(int id, string pergunta)

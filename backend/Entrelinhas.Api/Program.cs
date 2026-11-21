@@ -2,6 +2,7 @@ using Entrelinhas.Api.Data;
 using Entrelinhas.Api.Services;
 using Entrelinhas.Api.Services.Chatbot;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -37,6 +38,14 @@ builder.Services.AddScoped<ICarrinhoService, CarrinhoService>();
 builder.Services.AddScoped<IAnaliseService, AnaliseService>();
 builder.Services.AddScoped<ISeedAnaliseService, SeedAnaliseService>();
 builder.Services.AddScoped<CandidatosService>();
+builder.Services.Configure<OllamaOptions>(builder.Configuration.GetSection("Ollama"));
+builder.Services.AddHttpClient<IOllamaClient, OllamaClient>((sp, http) =>
+{
+    var opcoes = sp.GetRequiredService<IOptions<OllamaOptions>>().Value;
+    http.BaseAddress = new Uri(opcoes.BaseUrl);
+    http.Timeout = TimeSpan.FromSeconds(opcoes.TimeoutSegundos);
+});
+builder.Services.AddScoped<ChatService>();
 
 var app = builder.Build();
 

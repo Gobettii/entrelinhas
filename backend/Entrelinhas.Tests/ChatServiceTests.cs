@@ -211,4 +211,101 @@ public class ChatServiceTests
         Assert.Null(antes[1].Util);
         Assert.True(depois[1].Util);
     }
+
+    // ---------- Sugestão de preferência (Passo 8, critério e) ----------
+
+    private static string Recomendacao(string criterios) =>
+        "{\"tipo\":\"recomendacao\",\"resposta\":\"Sugiro {{livro:1}}, uma ótima leitura de Fantasia.\",\"livros\":[1],\"criterios\":" + criterios + "}";
+
+    private static void SalvarPreferencia(ApplicationDbContext db, TipoPreferencia tipo, string valor)
+    {
+        db.PreferenciasCliente.Add(new PreferenciaCliente
+        {
+            ClienteId = 1, Tipo = tipo, Valor = valor, Origem = OrigemPreferencia.Perfil, DataCriacao = DateTime.UtcNow
+        });
+        db.SaveChanges();
+    }
+
+    [Fact]
+    public async Task Sugestao_RecomendacaoComCategoriaSugereOValorCanonico()
+    {
+        var (servico, db, _) = Criar(Recomendacao("{\"categoria\":\"fantasia\"}"));
+
+        var r = await servico.EnviarAsync(1, "Quero um livro de fantasia.");
+
+        Assert.Equal("recomendacao", r.Tipo);
+        Assert.Equal(new[] { new SugestaoPreferenciaDto("Categoria", "Fantasia") }, r.SugestoesPreferencia);
+        Assert.Empty(db.PreferenciasCliente.ToList()); // só sugere, não grava
+    }
+
+    [Fact]
+    public async Task Sugestao_RecomendacaoSemCriteriosNaoSugere()
+    {
+        var (servico, _, _) = Criar(RespostaBoa);
+
+        var r = await servico.EnviarAsync(1, "Qual livro você me indica?");
+
+        Assert.Equal("recomendacao", r.Tipo);
+        Assert.Empty(r.SugestoesPreferencia);
+    }
+
+    [Fact]
+    public async Task Sugestao_PreferenciaJaSalvaNaoEhSugerida()
+    {
+        var (servico, db, _) = Criar(Recomendacao("{\"categoria\":\"Fantasia\"}"));
+        SalvarPreferencia(db, TipoPreferencia.Categoria, "Fantasia");
+
+        var r = await servico.EnviarAsync(1, "Quero um livro de fantasia.");
+
+        Assert.Equal("recomendacao", r.Tipo);
+        Assert.Empty(r.SugestoesPreferencia);
+    }
+
+    [Fact]
+    public async Task Sugestao_TipoDiferenteDeRecomendacaoNaoSugere()
+    {
+        var (servico, _, _) = Criar(
+            "{\"tipo\":\"fora_do_tema\",\"resposta\":\"Eu ajudo com livros da Entrelinhas, posso ajudar?\",\"livros\":[],\"criterios\":{\"categoria\":\"Fantasia\"}}");
+
+        var r = await servico.EnviarAsync(1, "Qual é a capital da França?");
+
+        Assert.Equal("fora_do_tema", r.Tipo);
+        Assert.Empty(r.SugestoesPreferencia);
+    }
+
+    [Fact]
+    public async Task Sugestao_CategoriaEAutorNoMaximoDuas()
+    {
+        var (servico, _, _) = Criar(Recomendacao("{\"categoria\":\"Fantasia\",\"autor\":\"j.r.r. tolkien\"}"));
+
+        var r = await servico.EnviarAsync(1, "Quero fantasia do Tolkien.");
+
+        Assert.Equal(ChatService.MaximoSugestoesPreferencia, r.SugestoesPreferencia.Count);
+        Assert.Equal(
+            new[] { new SugestaoPreferenciaDto("Categoria", "Fantasia"), new SugestaoPreferenciaDto("Autor", "J.R.R. Tolkien") },
+            r.SugestoesPreferencia);
+    }
+
+    [Fact]
+    public async Task Sugestao_TipoNoLimiteNaoEhSugerido()
+    {
+        var (servico, db, _) = Criar(Recomendacao("{\"categoria\":\"Fantasia\",\"autor\":\"J.R.R. Tolkien\"}"));
+        foreach (var c in new[] { "Terror", "Romance", "Policial", "Clássicos", "Autoajuda" })
+            SalvarPreferencia(db, TipoPreferencia.Categoria, c);
+
+        var r = await servico.EnviarAsync(1, "Quero fantasia do Tolkien.");
+
+        Assert.Equal(new[] { new SugestaoPreferenciaDto("Autor", "J.R.R. Tolkien") }, r.SugestoesPreferencia);
+    }
+
+    [Fact]
+    public async Task Sugestao_FalhaDoModeloNaoSugere()
+    {
+        var (servico, _, _) = Criar("lixo");
+
+        var r = await servico.EnviarAsync(1, "Quero um livro de fantasia.");
+
+        Assert.Equal(ChatService.MensagemPadraoFalha, r.Texto);
+        Assert.Empty(r.SugestoesPreferencia);
+    }
 }

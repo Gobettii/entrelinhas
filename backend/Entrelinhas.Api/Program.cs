@@ -37,6 +37,7 @@ builder.Services.AddScoped<IEstoqueService, EstoqueService>();
 builder.Services.AddScoped<ICarrinhoService, CarrinhoService>();
 builder.Services.AddScoped<IAnaliseService, AnaliseService>();
 builder.Services.AddScoped<ISeedAnaliseService, SeedAnaliseService>();
+builder.Services.AddScoped<IPreferenciaService, PreferenciaService>();
 builder.Services.AddScoped<CandidatosService>();
 builder.Services.Configure<OllamaOptions>(builder.Configuration.GetSection("Ollama"));
 builder.Services.AddHttpClient<IOllamaClient, OllamaClient>((sp, http) =>

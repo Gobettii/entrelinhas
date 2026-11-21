@@ -10,7 +10,12 @@ namespace Entrelinhas.Api.Services.Chatbot;
 
 public sealed record LivroChatDto(int Id, string Titulo, string Autor, string Categoria, int NumeroPaginas, decimal PrecoVenda);
 
-public sealed record RespostaChatDto(int MensagemId, string Texto, string? Tipo, IReadOnlyList<LivroChatDto> Livros);
+// Tipo: "Categoria" ou "Autor"; Valor canônico do catálogo. Só sugere: quem grava é o POST de preferências.
+public sealed record SugestaoPreferenciaDto(string Tipo, string Valor);
+
+public sealed record RespostaChatDto(
+    int MensagemId, string Texto, string? Tipo, IReadOnlyList<LivroChatDto> Livros,
+    IReadOnlyList<SugestaoPreferenciaDto> SugestoesPreferencia);
 
 public sealed record MensagemChatDto(int Id, string Papel, string Texto, DateTime DataCriacao, IReadOnlyList<LivroChatDto> Livros, bool? Util);
 
@@ -125,8 +130,42 @@ public class ChatService
         await _db.SaveChangesAsync(ct);
 
         var livros = await CarregarLivrosAsync(livrosIds, ct);
+        var sugestoes = await SugerirPreferenciasAsync(aprovado?.Resposta, selecao.Preferencias, ct);
         return new RespostaChatDto(respostaRegistrada.Id, textoFinal, respostaRegistrada.TipoResposta,
-            livrosIds.Where(livros.ContainsKey).Select(id => livros[id]).ToList());
+            livrosIds.Where(livros.ContainsKey).Select(id => livros[id]).ToList(), sugestoes);
+    }
+
+    public const int MaximoSugestoesPreferencia = 2;
+
+    // Critério (e) do enunciado: preferência vinda da conversa. Só para recomendação VALIDADA com
+    // criterios.categoria/autor; exclui o que o cliente já salvou e o tipo que já está no limite.
+    private async Task<IReadOnlyList<SugestaoPreferenciaDto>> SugerirPreferenciasAsync(
+        RespostaModelo? resposta, IReadOnlyList<PreferenciaCliente> salvas, CancellationToken ct)
+    {
+        if (resposta is null || resposta.Tipo != "recomendacao") return Array.Empty<SugestaoPreferenciaDto>();
+
+        var pedidos = new List<(TipoPreferencia Tipo, string Valor)>();
+        if (!string.IsNullOrWhiteSpace(resposta.Criterios.Categoria)) pedidos.Add((TipoPreferencia.Categoria, resposta.Criterios.Categoria));
+        if (!string.IsNullOrWhiteSpace(resposta.Criterios.Autor)) pedidos.Add((TipoPreferencia.Autor, resposta.Criterios.Autor));
+        if (pedidos.Count == 0) return Array.Empty<SugestaoPreferenciaDto>();
+
+        var sugestoes = new List<SugestaoPreferenciaDto>();
+        foreach (var (tipo, valor) in pedidos)
+        {
+            var doTipo = salvas.Where(p => p.Tipo == tipo).ToList();
+            if (doTipo.Count >= PreferenciaService.LimitePorTipo) continue;
+
+            // Mesmo catálogo do POST de preferências: livros ativos
+            var catalogo = tipo == TipoPreferencia.Categoria
+                ? await _db.Livros.AsNoTracking().Where(l => l.Ativo).Select(l => l.Categoria).Distinct().ToListAsync(ct)
+                : await _db.Livros.AsNoTracking().Where(l => l.Ativo).Select(l => l.Autor).Distinct().ToListAsync(ct);
+
+            var canonico = PreferenciaService.Canonico(catalogo, valor);
+            if (canonico is null || doTipo.Any(p => PreferenciaService.Mesmo(p.Valor, canonico))) continue;
+
+            sugestoes.Add(new SugestaoPreferenciaDto(tipo.ToString(), canonico));
+        }
+        return sugestoes.Take(MaximoSugestoesPreferencia).ToList();
     }
 
     // Critério (d) do enunciado: avaliar cada resposta como útil / não útil. Reavaliar altera a avaliação existente.

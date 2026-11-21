@@ -48,6 +48,7 @@ public static class DatasetExportador
         DateTime geradoEmUtc,
         CancellationToken ct = default)
     {
+        GarantirPastaDeSaidaVazia(pasta);
         Directory.CreateDirectory(pasta);
 
         var treino = Serializar(resultado.Treino);
@@ -86,14 +87,27 @@ public static class DatasetExportador
         return Convert.ToHexString(hash)[..12].ToLowerInvariant();
     }
 
+    // Uma linha do treino.jsonl (sem o "\n"). Usada pelo v1 e pelo v2, para as linhas saírem no mesmo formato.
+    public static string LinhaTreino(IEnumerable<MensagemPrompt> mensagens) =>
+        JsonSerializer.Serialize(new { messages = mensagens.Select(m => new { role = m.Role, content = m.Content }) }, JsonLinha);
+
+    public static string HashSha256(string texto) =>
+        Convert.ToHexString(SHA256.HashData(Utf8SemBom.GetBytes(texto))).ToLowerInvariant();
+
+    // Nunca sobrescrever um dataset: a pasta de saída precisa não existir ou estar vazia
+    public static void GarantirPastaDeSaidaVazia(string pasta)
+    {
+        if (Directory.Exists(pasta) && Directory.EnumerateFileSystemEntries(pasta).Any())
+            throw new InvalidOperationException(
+                $"A pasta de saída '{pasta}' já existe e não está vazia. Escolha outra pasta: um dataset nunca é sobrescrito.");
+    }
+
     private static string Serializar(IEnumerable<ExemploTreino> exemplos)
     {
         var sb = new StringBuilder();
         foreach (var e in exemplos)
         {
-            sb.Append(JsonSerializer.Serialize(
-                new { messages = e.Mensagens.Select(m => new { role = m.Role, content = m.Content }) },
-                JsonLinha));
+            sb.Append(LinhaTreino(e.Mensagens));
             sb.Append('\n');
         }
         return sb.ToString();

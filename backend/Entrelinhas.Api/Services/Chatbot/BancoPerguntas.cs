@@ -29,6 +29,25 @@ public sealed class BancoPerguntas
     public required IReadOnlyList<(string Pergunta, string Frase, string? Fecho)> Inviaveis { get; init; }
     public required IReadOnlyList<string> ForaDoTema { get; init; }
 
+    // Gêneros que NÃO entram no treino: ficam para a avaliação manual (generalização, não memorização).
+    public static readonly IReadOnlyList<string> GenerosReservadosAvaliacao = new[] { "aventura", "humor", "economia", "saúde" };
+
+    // Banco ADICIONAL, a partir do dataset v2 (não faz parte do Padrao): gêneros que não existem no catálogo,
+    // respondidos como sem_resultados com criterios.categoria, pelo mesmo template do v1.
+    public static readonly IReadOnlyList<(string Genero, IReadOnlyList<string> Perguntas)> GenerosInexistentes = new (string, IReadOnlyList<string>)[]
+    {
+        ("Biografia", new[] { "Vocês têm biografias?", "Quero ler a biografia de alguém famoso.", "Tem algum livro de biografia para me indicar?" }),
+        ("História", new[] { "Tem livros de história do Brasil?", "Quero um livro sobre história antiga.", "Vocês vendem livros de história?" }),
+        ("Poesia", new[] { "Tem livro de poesia?", "Quero ler poemas, o que vocês têm?", "Me indica um livro de poesia?" }),
+        ("Infantil", new[] { "Tem livro infantil para meu sobrinho?", "Vocês vendem livros para crianças?", "Quero um livro infantil ilustrado." }),
+        ("Culinária", new[] { "Tem livro de receitas?", "Quero um livro de culinária vegetariana.", "Vocês vendem livros de gastronomia?" }),
+        ("Esportes", new[] { "Tem livro sobre futebol?", "Quero um livro sobre esportes.", "Vocês têm livros de atletas?" }),
+        ("Viagens", new[] { "Tem guia de viagem para a Europa?", "Quero um livro de viagens pelo mundo.", "Vocês vendem livros de turismo?" }),
+        ("Filosofia", new[] { "Tem livro de filosofia?", "Quero ler algo sobre filosofia grega.", "Me indica um livro de filosofia para iniciantes?" }),
+        ("Tecnologia", new[] { "Tem livro sobre programação?", "Quero um livro de tecnologia.", "Vocês vendem livros de informática?" }),
+        ("Religião", new[] { "Tem livros de religião?", "Quero um livro sobre espiritualidade.", "Vocês vendem livros religiosos?" })
+    };
+
     public static readonly BancoPerguntas Padrao = new()
     {
         Genericas = new[]

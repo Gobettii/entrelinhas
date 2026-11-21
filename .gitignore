@@ -486,3 +486,4 @@ dataset-saida/
 *.jsonl
 *.gguf
 feedback-saida/
+dataset-v*/

@@ -210,6 +210,48 @@ public static class GeradorDataset
         return validacao.Valido ? new ExemploGerado(rascunho.Tipo, rascunho.Contexto, json, validacao) : null;
     }
 
+    // Dataset v2 em diante (banco adicional BancoPerguntas.GenerosInexistentes): cada formulação uma vez,
+    // no ÚLTIMO ponto da linha do tempo, em rodízio entre os clientes de treino. Mesma regra e mesmo texto
+    // do sem_resultados de categoria inexistente do v1 (criterios.categoria preenchido). Só entra o que passa
+    // no RespostaValidator.
+    public static IReadOnlyList<ExemploTreino> GerarGenerosInexistentes(
+        IReadOnlyList<LivroResumo> catalogo,
+        IReadOnlyList<ClienteTreino> clientes,
+        IReadOnlyDictionary<int, int> vendidos,
+        OpcoesDataset opcoes)
+    {
+        var deTreino = clientes
+            .Where(c => !opcoes.ClientesForaDoTreino.Contains(c.Codigo))
+            .OrderBy(c => c.Codigo, StringComparer.Ordinal)
+            .ToList();
+        if (deTreino.Count == 0) return Array.Empty<ExemploTreino>();
+
+        var formulacoes = BancoPerguntas.GenerosInexistentes
+            .SelectMany(g => g.Perguntas.Select(p => (g.Genero, Pergunta: p)))
+            .ToList();
+
+        var exemplos = new List<ExemploTreino>();
+        for (var i = 0; i < formulacoes.Count; i++)
+        {
+            var (genero, pergunta) = formulacoes[i];
+            var cliente = deTreino[i % deTreino.Count];
+            var compras = cliente.Compras.OrderBy(c => c.DataCompra).ThenBy(c => c.Livro.Id).ToList();
+            var s = new Situacao(catalogo, cliente, compras, vendidos, BancoPerguntas.Padrao, null);
+
+            var rascunho = Sem(s.Contexto(pergunta), new CriteriosPedido(genero, null, null, null), TextoCategoriaInexistente(genero))
+                with { Regras = new[] { "genero_inexistente" } };
+            var json = SerializarResposta(rascunho);
+            if (!RespostaValidator.Validar(json, rascunho.Contexto, catalogo).Valido) continue;
+
+            exemplos.Add(new ExemploTreino(cliente.Codigo, compras.Count, rascunho.Tipo, rascunho.Contexto,
+                PromptBuilder.MontarComResposta(rascunho.Contexto, json), rascunho.Regras));
+        }
+        return exemplos;
+    }
+
+    private static string TextoCategoriaInexistente(string categoria) =>
+        $"Não encontrei livros de {categoria} no catálogo. Posso sugerir uma leitura de outra categoria, se você quiser.";
+
     // Semente estável a partir de um texto (o hash do .NET muda a cada execução)
     public static int SementeEstavel(string texto) => StableHash(texto);
 
@@ -452,8 +494,7 @@ public static class GeradorDataset
         {
             var categoria = PickPergunta(rng, s.Banco.CategoriasInexistentes);
             var ctx = s.Contexto(PickPergunta(rng, s.Banco.CategoriaInexistente).Replace("{c}", categoria.ToLower(PtBr)));
-            return Sem(ctx, new CriteriosPedido(categoria, null, null, null),
-                $"Não encontrei livros de {categoria} no catálogo. Posso sugerir uma leitura de outra categoria, se você quiser.");
+            return Sem(ctx, new CriteriosPedido(categoria, null, null, null), TextoCategoriaInexistente(categoria));
         }
 
         var (pergunta, assunto) = PickPergunta(rng, s.Banco.FormatosIndisponiveis);

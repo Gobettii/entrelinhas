@@ -7,6 +7,12 @@ namespace Entrelinhas.Api.Services.Chatbot;
 // Lê o banco, monta os clientes e chama o gerador (puro) e o exportador.
 public class DatasetService
 {
+    private static readonly StatusPedido[] StatusCompra =
+    {
+        StatusPedido.Aprovada, StatusPedido.EmTransporte, StatusPedido.Entregue,
+        StatusPedido.EmTroca, StatusPedido.TrocaAutorizada
+    };
+
     private readonly ApplicationDbContext _db;
     private readonly IConfiguration _config;
 
@@ -16,15 +22,55 @@ public class DatasetService
         _config = config;
     }
 
+    private string Segredo => _config["Dataset:Segredo"] ?? "segredo-de-desenvolvimento";
+
+    // Dataset v1 (sem versão anterior)
     public async Task<ManifestoDataset> GerarAsync(
         string pasta, string prefixoClientes = "S", int semente = 42, int repeticoes = 2, CancellationToken ct = default)
     {
-        var statusCompra = new[]
-        {
-            StatusPedido.Aprovada, StatusPedido.EmTransporte, StatusPedido.Entregue,
-            StatusPedido.EmTroca, StatusPedido.TrocaAutorizada
-        };
+        DatasetExportador.GarantirPastaDeSaidaVazia(pasta);
+        var (catalogo, clientes, vendidos) = await CarregarAsync(prefixoClientes, vendidosAte: null, ct);
 
+        var opcoes = Opcoes(semente, repeticoes);
+        var resultado = GeradorDataset.Gerar(catalogo, clientes, vendidos, opcoes);
+        return await DatasetExportador.ExportarAsync(resultado, clientes, pasta, opcoes, Segredo, DateTime.UtcNow, ct);
+    }
+
+    // Dataset v2 cumulativo (contrato, seções 8 e 9). A popularidade (vendidos) é congelada na data do dataset
+    // anterior: assim os pontos antigos se regeneram idênticos e só entram como novos os pontos que de fato mudaram.
+    public async Task<ManifestoDatasetV2> GerarV2Async(
+        string pasta, string pastaAnterior, string arquivoFeedback, string prefixoClientes = "S", CancellationToken ct = default)
+    {
+        DatasetV2.GarantirPastaDiferenteDaAnterior(pasta, pastaAnterior);
+        DatasetExportador.GarantirPastaDeSaidaVazia(pasta);
+
+        var anterior = DatasetV2.LerAnterior(pastaAnterior);
+        var feedback = DatasetV2.LerFeedback(arquivoFeedback);
+        var (catalogo, clientes, vendidos) = await CarregarAsync(prefixoClientes, anterior.GeradoEmUtc, ct);
+
+        var opcoes = Opcoes(anterior.Semente, anterior.Repeticoes);
+        var regenerados = GeradorDataset.Gerar(catalogo, clientes, vendidos, opcoes);
+        var generos = GeradorDataset.GerarGenerosInexistentes(catalogo, clientes, vendidos, opcoes);
+
+        var compras = clientes.SelectMany(c => c.Compras).ToList();
+        var resultado = DatasetV2.Combinar(
+            anterior, opcoes, regenerados, generos, feedback, Segredo,
+            compras.Count, compras.Count(c => c.DataCompra > anterior.GeradoEmUtc), DateTime.UtcNow);
+
+        return await DatasetV2.GravarAsync(pasta, anterior, resultado, ct);
+    }
+
+    private static OpcoesDataset Opcoes(int semente, int repeticoes) => new()
+    {
+        Semente = semente,
+        Repeticoes = repeticoes,
+        ClientesForaDoTreino = ChatbotSeedDados.ClientesDaApresentacao.ToHashSet()
+    };
+
+    // vendidosAte: null = todas as vendas (v1); com data = só os pedidos criados até ela (v2 em diante)
+    private async Task<(List<LivroResumo>, List<ClienteTreino>, Dictionary<int, int>)> CarregarAsync(
+        string prefixoClientes, DateTime? vendidosAte, CancellationToken ct)
+    {
         var catalogo = await _db.Livros.AsNoTracking()
             .Select(l => new LivroResumo(l.Id, l.Titulo, l.Autor, l.Categoria, l.NumeroPaginas, l.Sinopse,
                 l.Ativo && l.QuantidadeEstoque > 0))
@@ -42,13 +88,13 @@ public class DatasetService
             .ToListAsync(ct);
 
         var compras = await _db.Pedidos.AsNoTracking()
-            .Where(p => ids.Contains(p.ClienteId) && statusCompra.Contains(p.Status))
+            .Where(p => ids.Contains(p.ClienteId) && StatusCompra.Contains(p.Status))
             .SelectMany(p => p.Itens.Select(i => new { p.ClienteId, i.LivroId, p.DataCriacao }))
             .ToListAsync(ct);
 
-        // Popularidade usa todas as vendas da loja
+        // Popularidade usa todas as vendas da loja (até vendidosAte, quando informado)
         var vendidos = await _db.Pedidos.AsNoTracking()
-            .Where(p => statusCompra.Contains(p.Status))
+            .Where(p => StatusCompra.Contains(p.Status) && (vendidosAte == null || p.DataCriacao <= vendidosAte))
             .SelectMany(p => p.Itens)
             .GroupBy(i => i.LivroId)
             .Select(g => new { LivroId = g.Key, Total = g.Sum(i => i.Quantidade) })
@@ -61,15 +107,6 @@ public class DatasetService
                    .Select(x => new CompraHistorico(porId[x.LivroId], x.DataCriacao))
                    .ToList())).ToList();
 
-        var opcoes = new OpcoesDataset
-        {
-            Semente = semente,
-            Repeticoes = repeticoes,
-            ClientesForaDoTreino = ChatbotSeedDados.ClientesDaApresentacao.ToHashSet()
-        };
-
-        var resultado = GeradorDataset.Gerar(catalogo, clientes, vendidos, opcoes);
-        var segredo = _config["Dataset:Segredo"] ?? "segredo-de-desenvolvimento";
-        return await DatasetExportador.ExportarAsync(resultado, clientes, pasta, opcoes, segredo, DateTime.UtcNow, ct);
+        return (catalogo, clientes, vendidos);
     }
 }

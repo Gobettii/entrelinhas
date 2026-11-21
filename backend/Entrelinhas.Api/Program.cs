@@ -78,13 +78,54 @@ if (posicaoDataset >= 0)
         return;
     }
 
-    var pasta = posicaoDataset + 1 < args.Length
-        ? args[posicaoDataset + 1]
-        : Path.Combine(Directory.GetCurrentDirectory(), "dataset-saida");
+    // Valor que vem logo depois de uma opção (null se ausente ou se o próximo item for outra opção)
+    string? ValorDe(string opcao)
+    {
+        var i = Array.IndexOf(args, opcao);
+        return i >= 0 && i + 1 < args.Length && !args[i + 1].StartsWith("--") ? args[i + 1] : null;
+    }
+
+    var pasta = ValorDe("--gerar-dataset") ?? Path.Combine(Directory.GetCurrentDirectory(), "dataset-saida");
+    var versao = ValorDe("--versao");
 
     using var escopoDataset = app.Services.CreateScope();
-    var manifesto = await escopoDataset.ServiceProvider.GetRequiredService<DatasetService>().GerarAsync(pasta);
-    Console.WriteLine($"Dataset gerado em {pasta}: {manifesto.TotalTreino} exemplos de treino, {manifesto.TotalAvaliacao} de avaliação (hash {manifesto.HashTreino}).");
+    var datasetService = escopoDataset.ServiceProvider.GetRequiredService<DatasetService>();
+    try
+    {
+        if (versao is null)
+        {
+            var manifesto = await datasetService.GerarAsync(pasta);
+            Console.WriteLine($"Dataset gerado em {pasta}: {manifesto.TotalTreino} exemplos de treino, {manifesto.TotalAvaliacao} de avaliação (hash {manifesto.HashTreino}).");
+        }
+        else if (versao == DatasetV2.Versao)
+        {
+            var anterior = ValorDe("--anterior");
+            var feedback = ValorDe("--feedback");
+            if (anterior is null || feedback is null)
+            {
+                Console.WriteLine("Informe --anterior <pasta do dataset anterior> e --feedback <feedback-revisao.jsonl revisado>.");
+                Environment.ExitCode = 1;
+                return;
+            }
+
+            var m = await datasetService.GerarV2Async(pasta, anterior, feedback);
+            Console.WriteLine($"Dataset v2: {m.TotalTreino} exemplos ({m.ExemplosHerdados} herdados, {m.ExemplosNovos} novos: " +
+                $"{m.NovosPorOrigem.RegeneradosDoBanco} regenerados do banco (vendas e perfil), {m.NovosPorOrigem.GenerosInexistentes} gêneros, " +
+                $"{m.NovosPorOrigem.Feedback} feedback). Hash {m.HashTreino}.");
+            Console.WriteLine($"Feedback: {m.Feedback.Revisados} revisados, {m.Feedback.Aprovados} aprovados, {m.Feedback.NaoAprovados} não aprovados " +
+                $"({m.Feedback.AprovadosSemRevisor} sem revisor), {m.Feedback.ExcluidosNaSegundaCamada} excluídos na segunda camada.");
+        }
+        else
+        {
+            Console.WriteLine($"Versão '{versao}' não suportada. Use --versao {DatasetV2.Versao} ou omita a opção para o v1.");
+            Environment.ExitCode = 1;
+        }
+    }
+    catch (InvalidOperationException ex)
+    {
+        Console.WriteLine($"Dataset não gerado: {ex.Message}");
+        Environment.ExitCode = 1;
+    }
     return;
 }
 

@@ -53,6 +53,7 @@ builder.Services.AddScoped<FeedbackSeeder>();
 builder.Services.AddScoped<FeedbackService>();
 builder.Services.AddScoped<VendasV2Seeder>();
 builder.Services.AddScoped<AvaliadorManual>();
+builder.Services.AddScoped<LimpezaApresentacao>();
 
 var app = builder.Build();
 
@@ -61,6 +62,34 @@ string? ValorDe(string opcao)
 {
     var i = Array.IndexOf(args, opcao);
     return i >= 0 && i + 1 < args.Length && !args[i + 1].StartsWith("--") ? args[i + 1] : null;
+}
+
+// Limpa o chat dos clientes da apresentação (S001/S002). Sem --confirmar é só simulação.
+if (args.Contains("--limpar-chat-apresentacao"))
+{
+    if (!app.Environment.IsDevelopment())
+    {
+        Console.WriteLine("A limpeza do chat da apresentação só roda no ambiente Development.");
+        return;
+    }
+
+    using var escopoLimpeza = app.Services.CreateScope();
+    var limpeza = escopoLimpeza.ServiceProvider.GetRequiredService<LimpezaApresentacao>();
+    var clientesLimpeza = string.Join(" e ", ChatbotSeedDados.ClientesDaApresentacao);
+    if (!args.Contains("--confirmar"))
+    {
+        var c = await limpeza.ContarAsync();
+        Console.WriteLine($"Simulação (nada foi apagado) para {clientesLimpeza}: {c.MensagensChat} mensagens de chat, " +
+            $"{c.FeedbacksResposta} avaliações e {c.PreferenciasConversa} preferências com origem Conversa.");
+        Console.WriteLine("Para apagar, rode de novo com --confirmar.");
+    }
+    else
+    {
+        var c = await limpeza.LimparAsync();
+        Console.WriteLine($"Apagado de {clientesLimpeza}: {c.MensagensChat} mensagens de chat, {c.FeedbacksResposta} avaliações " +
+            $"e {c.PreferenciasConversa} preferências com origem Conversa.");
+    }
+    return;
 }
 
 // Leva as decisões da planilha de revisão para um jsonl NOVO (só lê e grava arquivos; não usa o banco)

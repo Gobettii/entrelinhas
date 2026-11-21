@@ -191,6 +191,20 @@ assistente ao mesmo cliente saem dos candidatos recomendáveis daquela pergunta 
 Os livros citados na pergunta não são afetados; se a exclusão deixaria zero candidatos, ela é ignorada. O
 `--avaliar-manual` também não usa esse histórico.
 
+## Limpar o chat dos clientes da apresentação (S001 e S002)
+
+```powershell
+# Simulação: só mostra quantas mensagens de chat, avaliações e preferências de origem Conversa existem
+dotnet run -- --limpar-chat-apresentacao
+
+# Apaga de verdade (em uma transação)
+dotnet run -- --limpar-chat-apresentacao --confirmar
+```
+
+Apaga só, de S001 e S002: as avaliações (FeedbacksResposta), as mensagens do chat (MensagensChat) e as preferências
+com origem Conversa. Nunca toca em outros clientes, nas preferências de origem Perfil, em pedidos, livros ou versões
+do modelo. Serve para começar a apresentação com o chat desses dois clientes vazio.
+
 ## Telas de admin
 
 No entrelinhas_ia não existe admin. Para mostrar telas de admin, remova a variável ConnectionStrings__DefaultConnection e reinicie a API.

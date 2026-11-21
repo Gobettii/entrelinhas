@@ -17,6 +17,22 @@ public sealed record RespostaChatDto(
     int MensagemId, string Texto, string? Tipo, IReadOnlyList<LivroChatDto> Livros,
     IReadOnlyList<SugestaoPreferenciaDto> SugestoesPreferencia);
 
+// Uma chamada ao modelo: a saída bruta e a validação dela (ou o erro de comunicação com o Ollama)
+public sealed record TentativaModelo(double Temperatura, string? Saida, ResultadoValidacao? Validacao, string? ErroOllama);
+
+// Resultado do pipeline do chat, antes de qualquer gravação
+public sealed record ExecucaoChat(
+    string PerguntaProtegida,
+    ResultadoSelecao Selecao,
+    ContextoPrompt Contexto,
+    IReadOnlyList<MensagemPrompt> Mensagens,
+    IReadOnlyList<TentativaModelo> Tentativas,
+    ResultadoValidacao? Aprovado,
+    bool Indisponivel,
+    string Motivo,
+    string? SaidaBruta,
+    string TextoFinal);
+
 public sealed record MensagemChatDto(int Id, string Papel, string Texto, DateTime DataCriacao, IReadOnlyList<LivroChatDto> Livros, bool? Util);
 
 // Orquestra o chat: seleção -> PromptBuilder -> Ollama -> validação (com uma nova tentativa) -> registro.
@@ -66,46 +82,18 @@ public class ChatService
             .FirstOrDefaultAsync(ct)
             ?? throw new KeyNotFoundException("Cliente não encontrado.");
 
-        // Proteção de dados (contrato, seção 7): o que vai ao modelo e ao banco já está mascarado
-        var perguntaProtegida = MascaradorDados.Mascarar(texto).Texto;
-
-        var selecao = await _candidatos.SelecionarAsync(cliente.Id, perguntaProtegida, ct);
-        var contexto = ContextoPrompt.De(cliente.Codigo, perguntaProtegida, selecao);
-        var mensagens = PromptBuilder.Montar(contexto);
-
         var versao = await _db.VersoesModelo.AsNoTracking().FirstOrDefaultAsync(v => v.Ativa, ct);
         var modelo = versao?.Nome ?? _opcoes.Modelo;
 
-        string? saidaBruta = null;
-        var motivo = "ok";
-        var tentativas = 0;
-        var indisponivel = false;
-        ResultadoValidacao? aprovado = null;
-
-        foreach (var temperatura in Temperaturas)
-        {
-            tentativas++;
-            try
-            {
-                saidaBruta = await _ollama.ConversarAsync(modelo, mensagens, temperatura, ct);
-            }
-            catch (OllamaIndisponivelException ex)
-            {
-                motivo = $"ollama: {ex.Message}";
-                indisponivel = true;
-                break;
-            }
-
-            var resultado = RespostaValidator.Validar(saidaBruta, contexto, selecao.Catalogo);
-            motivo = resultado.Motivo;
-            if (resultado.Valido)
-            {
-                aprovado = resultado;
-                break;
-            }
-        }
-
-        var textoFinal = aprovado?.TextoFinal ?? (indisponivel ? MensagemIndisponivel : MensagemPadraoFalha);
+        var execucao = await ExecutarAsync(_candidatos, _ollama, cliente.Id, cliente.Codigo, texto, modelo, ct);
+        var perguntaProtegida = execucao.PerguntaProtegida;
+        var selecao = execucao.Selecao;
+        var mensagens = execucao.Mensagens;
+        var aprovado = execucao.Aprovado;
+        var textoFinal = execucao.TextoFinal;
+        var saidaBruta = execucao.SaidaBruta;
+        var motivo = execucao.Motivo;
+        var tentativas = execucao.Tentativas.Count;
         var livrosIds = aprovado?.Resposta?.Livros.ToList() ?? new List<int>();
         var agora = DateTime.UtcNow;
 
@@ -138,6 +126,55 @@ public class ChatService
         var sugestoes = await SugerirPreferenciasAsync(aprovado?.Resposta, selecao.Preferencias, ct);
         return new RespostaChatDto(respostaRegistrada.Id, textoFinal, respostaRegistrada.TipoResposta,
             livrosIds.Where(livros.ContainsKey).Select(id => livros[id]).ToList(), sugestoes);
+    }
+
+    // O pipeline do chat, SEM gravar nada: máscara -> CandidatosService -> PromptBuilder -> Ollama -> validação,
+    // com a 1ª tentativa e uma nova tentativa em temperatura menor (contrato, seção 5). Usado pelo EnviarAsync
+    // (que grava o resultado) e pela avaliação manual (que não grava). texto já vem aparado e validado.
+    public static async Task<ExecucaoChat> ExecutarAsync(
+        CandidatosService candidatos, IOllamaClient ollama, int clienteId, string clienteCodigo, string texto, string modelo,
+        CancellationToken ct = default)
+    {
+        // Proteção de dados (contrato, seção 7): o que vai ao modelo e ao banco já está mascarado
+        var perguntaProtegida = MascaradorDados.Mascarar(texto).Texto;
+
+        var selecao = await candidatos.SelecionarAsync(clienteId, perguntaProtegida, ct);
+        var contexto = ContextoPrompt.De(clienteCodigo, perguntaProtegida, selecao);
+        var mensagens = PromptBuilder.Montar(contexto);
+
+        string? saidaBruta = null;
+        var motivo = "ok";
+        var indisponivel = false;
+        ResultadoValidacao? aprovado = null;
+        var tentativas = new List<TentativaModelo>();
+
+        foreach (var temperatura in Temperaturas)
+        {
+            try
+            {
+                saidaBruta = await ollama.ConversarAsync(modelo, mensagens, temperatura, ct);
+            }
+            catch (OllamaIndisponivelException ex)
+            {
+                tentativas.Add(new TentativaModelo(temperatura, null, null, ex.Message));
+                motivo = $"ollama: {ex.Message}";
+                indisponivel = true;
+                break;
+            }
+
+            var resultado = RespostaValidator.Validar(saidaBruta, contexto, selecao.Catalogo);
+            tentativas.Add(new TentativaModelo(temperatura, saidaBruta, resultado, null));
+            motivo = resultado.Motivo;
+            if (resultado.Valido)
+            {
+                aprovado = resultado;
+                break;
+            }
+        }
+
+        var textoFinal = aprovado?.TextoFinal ?? (indisponivel ? MensagemIndisponivel : MensagemPadraoFalha);
+        return new ExecucaoChat(perguntaProtegida, selecao, contexto, mensagens, tentativas, aprovado, indisponivel,
+            motivo, saidaBruta, textoFinal);
     }
 
     public const int MaximoSugestoesPreferencia = 2;

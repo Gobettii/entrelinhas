@@ -63,9 +63,28 @@ Só depois do seed e da exportação de feedback e da revisão humana do `feedba
 dotnet run -- --seed-vendas-v2
 
 # Treino cumulativo: todas as linhas do v1 sem alteração + regenerados do banco (vendas e perfil)
-# + gêneros inexistentes + feedback aprovado. A avaliação é copiada do v1.
-dotnet run -- --gerar-dataset C:\ia\dataset-v2 --versao v2 --anterior C:\ia\dataset-v1 --feedback C:\ia\feedback-v1\feedback-revisao.jsonl
+# + gêneros inexistentes + páginas difíceis + feedback aprovado. A avaliação é copiada do v1.
+# --excluir-perguntas (opcional): feedback com pergunta da avaliação manual não entra (contado no manifesto).
+dotnet run -- --gerar-dataset C:\ia\dataset-v2 --versao v2 --anterior C:\ia\dataset-v1 --feedback C:\ia\feedback-v1\feedback-revisao.jsonl --excluir-perguntas C:\ia\avaliacao-manual.csv
 ```
+
+Páginas difíceis: pedidos por páginas (banco adicional, formulações novas) em que o livro preferido do cliente passa do
+limite por até 15%; a resposta indica o melhor livro que cumpre o limite, mesmo fora da categoria preferida.
+
+## Avaliação manual (perguntas que nunca entram no treino)
+
+`C:\ia\avaliacao-manual.csv`, em UTF-8, separador `;`, cabeçalho `cliente;pergunta;tipo_esperado`, cliente S001 ou S002
+e tipo_esperado entre recomendacao, duvida, livro_inexistente, sem_resultados, premissa_inviavel e fora_do_tema.
+
+```powershell
+# Confere se alguma pergunta do CSV aparece nos datasets (IGUAL = texto normalizado igual;
+# PARECIDA = sobreposição de palavras >= 0,8). Só lê arquivos, não usa o banco nem precisa da variável.
+# Exit 0 = nenhuma IGUAL; 1 = há IGUAL; 2 = CSV ou pasta inválidos.
+dotnet run -- --verificar-avaliacao C:\ia\avaliacao-manual.csv --datasets C:\ia\dataset-v1 C:\ia\dataset-v2
+```
+
+Limitação declarada: a verificação é por texto (igualdade normalizada e sobreposição de palavras). Ela não detecta
+paráfrases de significado, como "Tem algo de aventura?" e "Quero uma história de aventuras"; essa revisão é humana.
 
 O v2 confere o v1 antes de começar (SHA-256 do `treino.jsonl` igual ao `HashTreino` do manifesto e o mesmo número de
 linhas) e usa a mesma semente e as mesmas repetições dele. A popularidade (vendidos) é congelada na data do v1, para

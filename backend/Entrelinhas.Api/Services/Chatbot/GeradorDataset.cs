@@ -249,6 +249,100 @@ public static class GeradorDataset
         return exemplos;
     }
 
+    public const double MargemDificil = 0.15;
+    public const int DificeisPorCliente = 4;
+
+    // Dataset v2 em diante (banco adicional BancoPerguntas.PedidosPorPaginas): pedidos por páginas em que o
+    // 1º candidato da categoria preferida passa do limite por pouco (até 15%), no último ponto de cada cliente
+    // de treino. A resposta segue as mesmas regras e frases do v1 (filtro, Pontuar e o primeiro), inclusive
+    // saindo da categoria preferida quando nada dela cabe. Só entra o que passa no RespostaValidator.
+    public static IReadOnlyList<ExemploTreino> GerarPaginasDificeis(
+        IReadOnlyList<LivroResumo> catalogo,
+        IReadOnlyList<ClienteTreino> clientes,
+        IReadOnlyDictionary<int, int> vendidos,
+        OpcoesDataset opcoes)
+    {
+        var reservadas = BancoPerguntas.PerguntasReservadasAvaliacao.Select(TextoNormalizador.Normalizar).ToHashSet();
+        var exemplos = new List<ExemploTreino>();
+
+        foreach (var cliente in clientes.Where(c => !opcoes.ClientesForaDoTreino.Contains(c.Codigo)).OrderBy(c => c.Codigo, StringComparer.Ordinal))
+        {
+            var rng = new Random(StableHash($"{opcoes.Semente}|paginas|{cliente.Codigo}"));
+            var compras = cliente.Compras.OrderBy(c => c.DataCompra).ThenBy(c => c.Livro.Id).ToList();
+            var s = new Situacao(catalogo, cliente, compras, vendidos, BancoPerguntas.Padrao, null);
+
+            var gerados = 0;
+            foreach (var c in CenariosDificeis(s).OrderBy(_ => rng.Next()).ToList())
+            {
+                if (gerados == DificeisPorCliente) break;
+                if (reservadas.Contains(TextoNormalizador.Normalizar(c.Pergunta))) continue;
+
+                var rascunho = PaginasComLimite(s, rng, c.Pergunta, c.Frase, c.Maximo, c.Limite, c.Curto);
+                if (rascunho is null || !PreferidoPassaDoLimitePorPouco(s, rascunho.Contexto, c.Maximo, c.Limite)) continue;
+
+                rascunho = rascunho with { Regras = rascunho.Regras.Append("paginas_dificil").ToList() };
+                var json = SerializarResposta(rascunho);
+                if (!RespostaValidator.Validar(json, rascunho.Contexto, catalogo).Valido) continue;
+
+                exemplos.Add(new ExemploTreino(cliente.Codigo, compras.Count, rascunho.Tipo, rascunho.Contexto,
+                    PromptBuilder.MontarComResposta(rascunho.Contexto, json), rascunho.Regras));
+                gerados++;
+            }
+        }
+        return exemplos;
+    }
+
+    private sealed record CenarioPaginas(string Pergunta, string Frase, bool Maximo, int Limite, bool Curto);
+
+    // Limites "redondos" (múltiplos de 50) logo abaixo/acima das páginas do 1º preferido, dentro da margem
+    private static IEnumerable<CenarioPaginas> CenariosDificeis(Situacao s)
+    {
+        var preferido = PrimeiroPreferido(s, s.Contexto(BancoPerguntas.PedidosPorPaginas.Curto[0]));
+        if (preferido is null) yield break;
+        var p = preferido.NumeroPaginas;
+
+        if (p > LimiteCurto && (p - LimiteCurto) / (double)LimiteCurto <= MargemDificil)
+            foreach (var pergunta in BancoPerguntas.PedidosPorPaginas.Curto)
+                yield return new CenarioPaginas(pergunta, string.Empty, true, LimiteCurto, true);
+
+        var abaixo = (p - 1) / 50 * 50;
+        var acima = (p / 50 + 1) * 50;
+        foreach (var (modelo, maximo, ajuste) in BancoPerguntas.PedidosPorPaginas.Operadores)
+        {
+            var n = maximo ? abaixo : acima;
+            if (n < 50 || Math.Abs(p - n) / (double)n > MargemDificil) continue;
+            var frase = modelo.Replace("{n}", n.ToString(CultureInfo.InvariantCulture));
+            foreach (var m in BancoPerguntas.PedidosPorPaginas.Modelos)
+                yield return new CenarioPaginas(m.Replace("{frase}", frase), frase, maximo, n + ajuste, false);
+        }
+    }
+
+    // O 1º candidato (na ordem em que o modelo os vê) de uma categoria preferida do cliente
+    private static LivroResumo? PrimeiroPreferido(Situacao s, ContextoPrompt ctx) =>
+        ctx.Candidatos.FirstOrDefault(l => s.Perfil.CategoriasPreferidas.Contains(TextoNormalizador.Normalizar(l.Categoria)));
+
+    private static bool PreferidoPassaDoLimitePorPouco(Situacao s, ContextoPrompt ctx, bool maximo, int limite)
+    {
+        var p = PrimeiroPreferido(s, ctx);
+        if (p is null) return false;
+        var viola = maximo ? p.NumeroPaginas > limite : p.NumeroPaginas < limite;
+        return viola && Math.Abs(p.NumeroPaginas - limite) / (double)limite <= MargemDificil;
+    }
+
+    // Mesmas regras do v1: filtro rígido por páginas, Pontuar e o primeiro; mesmas frases
+    private static Rascunho? PaginasComLimite(Situacao s, Random rng, string pergunta, string frase, bool maximo, int limite, bool curto)
+    {
+        var ctx = s.Contexto(pergunta);
+        var criterios = new CriteriosPedido(null, null, maximo ? limite : null, maximo ? null : limite);
+        var elegiveis = Pontuar(s, ctx.Candidatos.Where(l => maximo ? l.NumeroPaginas <= limite : l.NumeroPaginas >= limite));
+
+        if (elegiveis.Count == 0)
+            return curto ? null : Sem(ctx, criterios, TextoSemLivroNoLimite(rng, $"um livro {frase}"));
+
+        var escolhido = elegiveis.Take(1).ToList();
+        return Recomendar(ctx, escolhido, criterios, curto ? TextoCurto(escolhido[0]) : TextoLivroNoLimite(rng, escolhido[0].Livro));
+    }
+
     private static string TextoCategoriaInexistente(string categoria) =>
         $"Não encontrei livros de {categoria} no catálogo. Posso sugerir uma leitura de outra categoria, se você quiser.";
 
@@ -356,13 +450,29 @@ public static class GeradorDataset
         }
 
         var unico = elegiveis.Take(1).ToList();
-        var livro = unico[0].Livro;
-        var clausula = unico[0].Regras.Any(r => r.StartsWith("categoria_preferida"))
+        return Recomendar(ctx, unico, new CriteriosPedido(null, null, LimiteCurto, null), TextoCurto(unico[0]));
+    }
+
+    private static string TextoCurto(Pontuado escolhido)
+    {
+        var livro = escolhido.Livro;
+        var clausula = escolhido.Regras.Any(r => r.StartsWith("categoria_preferida"))
             ? $" e combina com o seu gosto por {livro.Categoria}"
             : string.Empty;
-        var texto = $"Sugiro {Marcador(livro.Id)}, com {livro.NumeroPaginas} páginas. É uma leitura curta{clausula}.";
-        return Recomendar(ctx, unico, new CriteriosPedido(null, null, LimiteCurto, null), texto);
+        return $"Sugiro {Marcador(livro.Id)}, com {livro.NumeroPaginas} páginas. É uma leitura curta{clausula}.";
     }
+
+    private static string TextoSemLivroNoLimite(Random rng, string pedido) => Pick(rng, new[]
+    {
+        $"Procurei {pedido}, mas nenhum dos títulos disponíveis atende a esse pedido agora. Posso sugerir outra leitura, se você quiser.",
+        $"Não encontrei {pedido} entre os títulos disponíveis. Se você flexibilizar o pedido, posso tentar de novo."
+    });
+
+    private static string TextoLivroNoLimite(Random rng, LivroResumo livro) => Pick(rng, new[]
+    {
+        $"Sugiro {Marcador(livro.Id)}, com {livro.NumeroPaginas} páginas, que atende ao seu pedido.",
+        $"Uma boa opção é {Marcador(livro.Id)}, com {livro.NumeroPaginas} páginas."
+    });
 
     private static Rascunho? RecomendacaoPorPaginas(Situacao s, Random rng)
     {
@@ -386,20 +496,10 @@ public static class GeradorDataset
         if (elegiveis.Count == 0)
         {
             var pedido = categoria is null ? $"um livro {frase}" : $"um livro de {categoria} {frase}";
-            return Sem(ctx, criterios, Pick(rng, new[]
-            {
-                $"Procurei {pedido}, mas nenhum dos títulos disponíveis atende a esse pedido agora. Posso sugerir outra leitura, se você quiser.",
-                $"Não encontrei {pedido} entre os títulos disponíveis. Se você flexibilizar o pedido, posso tentar de novo."
-            }));
+            return Sem(ctx, criterios, TextoSemLivroNoLimite(rng, pedido));
         }
 
-        var livro = elegiveis[0].Livro;
-        var texto = Pick(rng, new[]
-        {
-            $"Sugiro {Marcador(livro.Id)}, com {livro.NumeroPaginas} páginas, que atende ao seu pedido.",
-            $"Uma boa opção é {Marcador(livro.Id)}, com {livro.NumeroPaginas} páginas."
-        });
-        return Recomendar(ctx, elegiveis.Take(1).ToList(), criterios, texto);
+        return Recomendar(ctx, elegiveis.Take(1).ToList(), criterios, TextoLivroNoLimite(rng, elegiveis[0].Livro));
     }
 
     private static Rascunho? DuvidaSobreLivroCitado(Situacao s, Random rng)

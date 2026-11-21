@@ -48,6 +48,37 @@ public sealed class BancoPerguntas
         ("Religião", new[] { "Tem livros de religião?", "Quero um livro sobre espiritualidade.", "Vocês vendem livros religiosos?" })
     };
 
+    // Perguntas do teste ao vivo, reservadas para a avaliação manual: nenhum banco pode gerá-las
+    public static readonly IReadOnlyList<string> PerguntasReservadasAvaliacao = new[]
+    {
+        "Quero um livro curto para ler no intervalo.",
+        "Quero um livro de aventura."
+    };
+
+    // Banco ADICIONAL, a partir do dataset v2 (não faz parte do Padrao): pedidos por páginas com formulações novas,
+    // usados nos exemplos difíceis (o livro preferido passa do limite por pouco). "Curto" = até 300 páginas
+    // (contrato, seção 3); só sinônimos diretos de curto, sem "rápido" nem "em um dia".
+    public static class PedidosPorPaginas
+    {
+        public static readonly IReadOnlyList<string> Curto = new[]
+        {
+            "Me indica um livro curtinho?", "Tem algum livro pequeno para ler numa tarde?", "Quero um livro de poucas páginas.",
+            "Procuro uma leitura curta para a semana.", "Tem algum livro curto para eu ler no trem?",
+            "Me sugere um livro pequeno para levar na bolsa?", "Quero um livro curtinho para ler no sábado.",
+            "Tem livro de poucas páginas para me indicar?"
+        };
+
+        // (frase com {n}, é máximo?, ajuste aplicado ao número), como os OperadoresDePaginas do gerador
+        public static readonly IReadOnlyList<(string Frase, bool Maximo, int Ajuste)> Operadores = new[]
+        {
+            ("com no máximo {n} páginas", true, 0),
+            ("que não passe de {n} páginas", true, 0),
+            ("com no mínimo {n} páginas", false, 0)
+        };
+
+        public static readonly IReadOnlyList<string> Modelos = new[] { "Tem algum livro {frase}?", "Procuro um livro {frase}." };
+    }
+
     public static readonly BancoPerguntas Padrao = new()
     {
         Genericas = new[]

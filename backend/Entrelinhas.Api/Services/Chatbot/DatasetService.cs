@@ -51,11 +51,12 @@ public class DatasetService
         var opcoes = Opcoes(anterior.Semente, anterior.Repeticoes);
         var regenerados = GeradorDataset.Gerar(catalogo, clientes, vendidos, opcoes);
         var generos = GeradorDataset.GerarGenerosInexistentes(catalogo, clientes, vendidos, opcoes);
+        var paginas = GeradorDataset.GerarPaginasDificeis(catalogo, clientes, vendidos, opcoes);
 
         var compras = clientes.SelectMany(c => c.Compras).ToList();
         var resultado = DatasetV2.Combinar(
             anterior, opcoes, regenerados, generos, feedback, Segredo,
-            compras.Count, compras.Count(c => c.DataCompra > anterior.GeradoEmUtc), DateTime.UtcNow);
+            compras.Count, compras.Count(c => c.DataCompra > anterior.GeradoEmUtc), DateTime.UtcNow, paginas);
 
         return await DatasetV2.GravarAsync(pasta, anterior, resultado, ct);
     }

@@ -115,8 +115,11 @@ Saída de cada avaliação (o ":" do nome do modelo vira "-"): `avaliacao-<model
 - **motivo_falha**: a regra da última tentativa que falhou (ou "ollama: ..."); vazio se nenhuma falhou.
 - **premissa_inviavel com livros vazio**: entre as perguntas com tipo esperado premissa_inviavel, a última saída
   parseável traz `livros: []`.
-- **recomendações validadas que satisfazem os critérios**: é 100% por construção, porque a regra R14 já barra a
-  recomendação que não satisfaz os critérios declarados; serve como conferência.
+- **recomendacao_esperada_ok**: entre as perguntas com tipo esperado recomendacao, quantas terminaram em uma
+  recomendação válida (valido_final e tipo_obtido = recomendacao). No resumo geral, no resumo por tipo e na comparação.
+- **conferência do guardrail (100% por construção)**: as recomendações validadas satisfazem os critérios declarados.
+  Dá sempre 100%, porque a regra R14 já barra a recomendação que não os satisfaz; só confirma que o guardrail
+  funciona e fica no fim da tabela, fora do destaque.
 
 O v2 confere o v1 antes de começar (SHA-256 do `treino.jsonl` igual ao `HashTreino` do manifesto e o mesmo número de
 linhas) e usa a mesma semente e as mesmas repetições dele. A popularidade (vendidos) é congelada na data do v1, para

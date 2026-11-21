@@ -177,7 +177,8 @@ public class AvaliadorManualTests : IDisposable
         Assert.Equal(Path.Combine(pasta, "avaliacao-teste-v9.csv"), arquivoCsv);   // ":" vira "-"
         Assert.Equal(Path.Combine(pasta, "resumo-teste-v9.json"), arquivoResumo);
         var g = AvaliadorManual.LerResumo(arquivoResumo).Geral;
-        Assert.Equal(new MetricasAvaliacao(4, 75, 50, 75, 25, 75, 100, 100, g.TempoMedioMs), g);
+        // total, json, 1ª, final, recuperado, tipo correto, recomendação esperada ok, premissa livros [], tempo, conferência
+        Assert.Equal(new MetricasAvaliacao(4, 75, 50, 75, 25, 75, 100, 100, g.TempoMedioMs, 100), g);
 
         // O resumo é recalculável a partir do CSV gravado
         var linhasCsv = File.ReadAllLines(arquivoCsv).Skip(1).Select(l => l.Split(';')).ToList();
@@ -200,11 +201,12 @@ public class AvaliadorManualTests : IDisposable
     [Fact]
     public void ComparacaoCalculaAsDiferencas()
     {
-        MetricasAvaliacao M(double final, double tempo) => new(40, 90, 50, final, final - 50, 70, null, 100, tempo);
-        var v1 = new ResumoAvaliacao("entrelinhas-rec:v1", DateTime.UtcNow, M(60, 900),
-            new Dictionary<string, MetricasAvaliacao> { ["sem_resultados"] = M(20, 900) });
-        var v2 = new ResumoAvaliacao("entrelinhas-rec:v2", DateTime.UtcNow, M(75, 600),
-            new Dictionary<string, MetricasAvaliacao> { ["sem_resultados"] = M(55, 600) });
+        MetricasAvaliacao M(double final, double tempo, double? recomendacaoOk) =>
+            new(40, 90, 50, final, final - 50, 70, recomendacaoOk, null, tempo, 100);
+        var v1 = new ResumoAvaliacao("entrelinhas-rec:v1", DateTime.UtcNow, M(60, 900, 40),
+            new Dictionary<string, MetricasAvaliacao> { ["sem_resultados"] = M(20, 900, null), ["recomendacao"] = M(70, 900, 40) });
+        var v2 = new ResumoAvaliacao("entrelinhas-rec:v2", DateTime.UtcNow, M(75, 600, 65),
+            new Dictionary<string, MetricasAvaliacao> { ["sem_resultados"] = M(55, 600, null), ["recomendacao"] = M(80, 600, 65) });
 
         var tabela = ComparadorAvaliacao.Tabela(new[] { v1, v2 });
 
@@ -215,7 +217,39 @@ public class AvaliadorManualTests : IDisposable
         Assert.Contains("| Tempo médio (ms) | 900 | 600 | -300 ms |", tabela);
         Assert.Contains("| sem_resultados: válido com a nova tentativa (%) | 20 | 55 | +35 pp |", tabela);
         Assert.Contains("| premissa_inviavel com livros vazio (%) | – | – | – |", tabela);
+        Assert.Contains("| Recomendação esperada → recomendação válida (%) | 40 | 65 | +25 pp |", tabela);
+        Assert.Contains("| recomendacao: recomendação válida (%) | 40 | 65 | +25 pp |", tabela);
+        Assert.DoesNotContain("sem_resultados: recomendação válida", tabela); // não se aplica: a linha não aparece
+
+        // A conferência do guardrail sai do destaque: é a última linha, com o novo nome
+        var ultima = tabela.TrimEnd('\n').Split('\n').Last();
+        Assert.Equal("| Conferência do guardrail (100% por construção) | 100 | 100 | 0 pp |", ultima);
+        Assert.DoesNotContain("satisfazem os critérios", tabela);
+
         Assert.Throws<InvalidOperationException>(() => ComparadorAvaliacao.Tabela(new[] { v1 }));
+    }
+
+    [Fact]
+    public async Task RecomendacaoEsperadaOkSoContaRecomendacaoValida()
+    {
+        var csv = Csv(
+            "S001;Qual livro você me recomenda hoje?;recomendacao",   // recomendação válida
+            "S002;Me indica um livro?;recomendacao",                  // responde fora_do_tema (válido, tipo errado)
+            "S001;Algo bom para ler?;recomendacao",                   // não é JSON nas duas tentativas
+            "S002;Quanto custa um iPhone?;fora_do_tema");             // não entra na métrica
+        var (linhas, _) = await Avaliar(await Banco(), csv, (pergunta, _) => pergunta switch
+        {
+            "Qual livro você me recomenda hoje?" => "RECOMENDA",
+            "Algo bom para ler?" => Lixo,
+            _ => ForaDoTema
+        });
+
+        var resumo = AvaliadorManual.Resumir(ModeloAvaliado, linhas, DateTime.UtcNow);
+
+        Assert.Equal(33.3, resumo.Geral.PctRecomendacaoEsperadaOk);
+        Assert.Equal(33.3, resumo.PorTipoEsperado["recomendacao"].PctRecomendacaoEsperadaOk);
+        Assert.Null(resumo.PorTipoEsperado["fora_do_tema"].PctRecomendacaoEsperadaOk);
+        Assert.Equal(100, resumo.Geral.PctConferenciaGuardrail100PorConstrucao);
     }
 
     // (8)

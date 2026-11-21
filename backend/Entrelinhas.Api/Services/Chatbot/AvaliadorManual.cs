@@ -33,9 +33,12 @@ public sealed record MetricasAvaliacao(
     double PctValidoFinal,
     double PctRecuperadoNaNovaTentativa,
     double PctTipoCorreto,
+    double? PctRecomendacaoEsperadaOk,      // tipo esperado recomendacao que terminou em recomendação válida
     double? PctPremissaInviavelLivrosVazio,
-    double? PctRecomendacoesValidadasSatisfazemCriterios,
-    double TempoMedioMs);
+    double TempoMedioMs,
+    // Conferência do guardrail (100% por construção): a R14 já barra a recomendação que não satisfaz os
+    // critérios declarados; calculada só para mostrar que o guardrail funciona
+    double? PctConferenciaGuardrail100PorConstrucao);
 
 public sealed record ResumoAvaliacao(
     string Modelo,
@@ -146,9 +149,10 @@ public class AvaliadorManual
             Pct(l.Count(x => x.ValidoFinal), l.Count),
             Pct(l.Count(x => x.ValidoFinal && !x.Valido1aTentativa), l.Count),
             Pct(l.Count(x => x.TipoCorreto), l.Count),
+            PctOpc(l.Select(x => x.TipoEsperado == "recomendacao" ? x.ValidoFinal && x.TipoObtido == "recomendacao" : (bool?)null)),
             PctOpc(l.Select(x => x.PremissaLivrosVazio)),
-            PctOpc(l.Select(x => x.CriteriosOk)),
-            l.Count == 0 ? 0 : Math.Round(l.Average(x => x.TempoMs), 1));
+            l.Count == 0 ? 0 : Math.Round(l.Average(x => x.TempoMs), 1),
+            PctOpc(l.Select(x => x.CriteriosOk)));
     }
 
     public static async Task<(string Csv, string Resumo)> GravarAsync(
@@ -241,15 +245,20 @@ public static class ComparadorAvaliacao
         new("Válido com a nova tentativa (%)", m => m.PctValidoFinal, "pp"),
         new("Recuperado pela nova tentativa (%)", m => m.PctRecuperadoNaNovaTentativa, "pp"),
         new("Tipo correto (%)", m => m.PctTipoCorreto, "pp"),
+        new("Recomendação esperada → recomendação válida (%)", m => m.PctRecomendacaoEsperadaOk, "pp"),
         new("premissa_inviavel com livros vazio (%)", m => m.PctPremissaInviavelLivrosVazio, "pp"),
-        new("Recomendações validadas que satisfazem os critérios (%)", m => m.PctRecomendacoesValidadasSatisfazemCriterios, "pp"),
         new("Tempo médio (ms)", m => m.TempoMedioMs, "ms")
     };
+
+    // Fora do destaque: vai no fim da tabela
+    private static readonly Metrica Conferencia =
+        new("Conferência do guardrail (100% por construção)", m => m.PctConferenciaGuardrail100PorConstrucao, "pp");
 
     private static readonly Metrica[] PorTipo =
     {
         new("válido com a nova tentativa (%)", m => m.PctValidoFinal, "pp"),
-        new("tipo correto (%)", m => m.PctTipoCorreto, "pp")
+        new("tipo correto (%)", m => m.PctTipoCorreto, "pp"),
+        new("recomendação válida (%)", m => m.PctRecomendacaoEsperadaOk, "pp")
     };
 
     public static string Tabela(IReadOnlyList<ResumoAvaliacao> resumos)
@@ -265,8 +274,13 @@ public static class ComparadorAvaliacao
         var tipos = resumos.SelectMany(r => r.PorTipoEsperado.Keys).Distinct().OrderBy(t => t, StringComparer.Ordinal);
         foreach (var tipo in tipos)
         foreach (var m in PorTipo)
-            Linha(sb, $"{tipo}: {m.Nome}", resumos.Select(r => r.PorTipoEsperado.TryGetValue(tipo, out var x) ? m.Valor(x) : null).ToList(), m.Unidade);
+        {
+            var valores = resumos.Select(r => r.PorTipoEsperado.TryGetValue(tipo, out var x) ? m.Valor(x) : null).ToList();
+            if (valores.All(v => v is null)) continue; // métrica que não se aplica a este tipo
+            Linha(sb, $"{tipo}: {m.Nome}", valores, m.Unidade);
+        }
 
+        Linha(sb, Conferencia.Nome, resumos.Select(r => Conferencia.Valor(r.Geral)).ToList(), Conferencia.Unidade);
         return sb.ToString();
     }
 

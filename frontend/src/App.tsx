@@ -23,6 +23,7 @@ import Home from './pages/Home'
 import LivroDetalhe from './pages/LivroDetalhe'
 import ConfirmacaoPedido from './pages/ConfirmacaoPedido'
 import AdminTrocas from './pages/AdminTrocas'
+import ChatWidget from './components/ChatWidget'
 
 function App() {
   return (
@@ -52,6 +53,7 @@ function App() {
         <Route path="*" element={<h1>404 - Página não encontrada</h1>} />
       </Routes>
       </Box>
+      <ChatWidget />
     </>
   )
 }

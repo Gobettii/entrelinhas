@@ -10,12 +10,12 @@ const formatoReal = new Intl.NumberFormat("pt-BR", { style: "currency", currency
 
 // Título, autor, páginas e preço vêm do banco (LivroChatDto), nunca do texto do modelo
 export default function ChatLivroCard({ livro }: { livro: LivroChat }) {
-  const { prefixo } = useChatVariante();
+  const { prefixo, compacto } = useChatVariante();
 
   return (
-    <Card variant="outlined" sx={{ width: 220 }} data-testid={`${prefixo}-livro-card`}>
+    <Card variant="outlined" sx={{ width: compacto ? 148 : 220 }} data-testid={`${prefixo}-livro-card`}>
       <CardActionArea component={Link} to={`/livro/${livro.id}`} aria-label={`Ver detalhes de ${livro.titulo}`}>
-        <CardContent sx={{ padding: 1.5 }}>
+        <CardContent sx={{ padding: compacto ? 1 : 1.5 }}>
           <Typography variant="subtitle2" sx={{ fontWeight: 600, lineHeight: 1.3 }}>
             {livro.titulo}
           </Typography>

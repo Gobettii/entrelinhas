@@ -15,12 +15,12 @@ interface ChatMensagemProps {
 
 // Cliente à direita, assistente à esquerda (com os livros indicados, sugestões de preferência e o feedback)
 export default function ChatMensagem({ mensagem, onAvaliar, onSalvarPreferencia }: ChatMensagemProps) {
-  const { prefixo } = useChatVariante();
+  const { prefixo, compacto } = useChatVariante();
   const doCliente = mensagem.papel === "cliente";
 
   return (
     <Box
-      sx={{ alignSelf: doCliente ? "flex-end" : "flex-start", maxWidth: { xs: "92%", md: "75%" } }}
+      sx={{ alignSelf: doCliente ? "flex-end" : "flex-start", maxWidth: compacto ? "92%" : { xs: "92%", md: "75%" } }}
       data-testid={doCliente ? `${prefixo}-mensagem-cliente` : `${prefixo}-mensagem-assistente`}
     >
       <Typography variant="caption" sx={{ color: "text.secondary", display: "block", textAlign: doCliente ? "right" : "left" }}>

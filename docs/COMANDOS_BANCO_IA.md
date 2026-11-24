@@ -219,7 +219,62 @@ do modelo. Serve para começar a apresentação com o chat desses dois clientes 
 
 ## Telas de admin
 
-No entrelinhas_ia não existe admin. Para mostrar telas de admin, remova a variável ConnectionStrings__DefaultConnection e reinicie a API.
+O admin não é criado por seed nem por migration: é uma linha de `Clientes` com o e-mail `admin@entrelinhas.com`
+(o frontend reconhece o admin pelo e-mail). O seed do chatbot só cria S001 a S010, então um entrelinhas_ia novo não
+tem admin. Desde 24/11/2026 ele foi copiado do banco normal (Id 11 no entrelinhas_ia, `Codigo` vazio, sem endereços
+nem cartões). Como o código é vazio, o admin não entra no dataset (só clientes com código "S..."), no export de
+feedback nem na avaliação manual, e o widget de chat fica oculto para ele.
+
+No entrelinhas_ia o admin vê 45 pedidos, todos ENTREGUE (nada para despachar/entregar), e trocas e cupons vazios.
+Para demonstrar o fluxo completo de admin, use o banco normal: remova a variável ConnectionStrings__DefaultConnection
+e reinicie a API.
+
+### Copiar o admin do banco normal para o entrelinhas_ia (idempotente)
+
+Não precisa recompilar nem reiniciar a API; depois, recarregue a tela "Quem está usando o sistema?". A senha do
+admin passa só pelo pipe entre os dois `psql` (não fica em arquivo, comando ou saída). Rodar de novo insere 0 linhas
+(`WHERE NOT EXISTS` pelo e-mail). Um INSERT direto não passa pelo `SaveChangesAsync`, então não gera `LogsOperacao`.
+
+Backup antes (fora do git):
+
+```bash
+export PGPASSWORD='<SUA_SENHA_LOCAL>'
+P="/c/Program Files/PostgreSQL/18/bin"
+"$P/pg_dump" -h localhost -U postgres -d entrelinhas_ia --no-owner -f C:/ia/backup-entrelinhas_ia-AAAAMMDD.sql
+```
+
+`admin-origem.sql`:
+
+```sql
+\copy (SELECT "Nome","Email","Cpf","Genero","DataNascimento","Ranking","Ativo","TelefoneTipo","TelefoneDdd","TelefoneNumero","SenhaHash","Codigo" FROM "Clientes" WHERE "Email" = 'admin@entrelinhas.com') TO STDOUT
+```
+
+`admin-destino.sql`:
+
+```sql
+\set ON_ERROR_STOP on
+BEGIN;
+CREATE TEMP TABLE admin_origem ON COMMIT DROP AS
+  SELECT "Nome","Email","Cpf","Genero","DataNascimento","Ranking","Ativo","TelefoneTipo","TelefoneDdd","TelefoneNumero","SenhaHash","Codigo"
+  FROM "Clientes" WITH NO DATA;
+\copy admin_origem FROM pstdin
+INSERT INTO "Clientes" ("Nome","Email","Cpf","Genero","DataNascimento","Ranking","Ativo","TelefoneTipo","TelefoneDdd","TelefoneNumero","SenhaHash","Codigo")
+SELECT "Nome","Email","Cpf","Genero","DataNascimento","Ranking","Ativo","TelefoneTipo","TelefoneDdd","TelefoneNumero","SenhaHash","Codigo"
+FROM admin_origem o
+WHERE o."Email" = 'admin@entrelinhas.com'
+  AND NOT EXISTS (SELECT 1 FROM "Clientes" c WHERE c."Email" = 'admin@entrelinhas.com');
+COMMIT;
+```
+
+Executar (Git Bash; esperado `INSERT 0 1` na primeira vez e `INSERT 0 0` nas seguintes):
+
+```bash
+"$P/psql" -X -q -h localhost -U postgres -d entrelinhas -f admin-origem.sql \
+  | "$P/psql" -X -h localhost -U postgres -d entrelinhas_ia -f admin-destino.sql
+```
+
+Para desfazer, restaure o backup ou apague só o admin:
+`DELETE FROM "Clientes" WHERE "Email" = 'admin@entrelinhas.com' AND "Codigo" = '';` (no entrelinhas_ia).
 
 ## Voltar ao banco normal (na mesma janela)
 

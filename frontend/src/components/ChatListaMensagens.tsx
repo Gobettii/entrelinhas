@@ -3,6 +3,7 @@ import Box from "@mui/material/Box";
 import CircularProgress from "@mui/material/CircularProgress";
 import Typography from "@mui/material/Typography";
 import ChatMensagem from "./ChatMensagem";
+import { useChatVariante } from "../contexts/ChatVarianteContext";
 import type { MensagemChatTela } from "../types/Chat";
 import type { SugestaoPreferencia } from "../types/Preferencia";
 
@@ -16,6 +17,7 @@ interface ChatListaMensagensProps {
 }
 
 export default function ChatListaMensagens({ mensagens, enviando, onAvaliar, onSalvarPreferencia, vazio }: ChatListaMensagensProps) {
+  const { prefixo } = useChatVariante();
   const listaRef = useRef<HTMLDivElement>(null);
 
   // Rola só a área de mensagens (não a página) até a última mensagem
@@ -30,7 +32,7 @@ export default function ChatListaMensagens({ mensagens, enviando, onAvaliar, onS
       role="log"
       aria-live="polite"
       aria-label="Conversa com o assistente de leitura"
-      data-testid="chat-lista"
+      data-testid={`${prefixo}-lista`}
       sx={{ flexGrow: 1, overflowY: "auto", padding: 2, display: "flex", flexDirection: "column", gap: 2 }}
     >
       {mensagens.length === 0 && !enviando && vazio}
@@ -43,7 +45,7 @@ export default function ChatListaMensagens({ mensagens, enviando, onAvaliar, onS
         <Box
           sx={{ alignSelf: "flex-start", display: "flex", alignItems: "center", gap: 1, color: "text.secondary" }}
           role="status"
-          data-testid="chat-carregando"
+          data-testid={`${prefixo}-carregando`}
         >
           <CircularProgress size={16} color="inherit" />
           <Typography variant="body2">Pensando...</Typography>

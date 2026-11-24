@@ -5,6 +5,7 @@ import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import SendIcon from "@mui/icons-material/Send";
 import { MAXIMO_PERGUNTA } from "../services/chat";
+import { useChatVariante } from "../contexts/ChatVarianteContext";
 
 interface ChatEntradaProps {
   valor: string;
@@ -15,6 +16,7 @@ interface ChatEntradaProps {
 }
 
 export default function ChatEntrada({ valor, onChange, onEnviar, enviando, inputRef }: ChatEntradaProps) {
+  const { prefixo } = useChatVariante();
   const podeEnviar = valor.trim().length > 0 && !enviando;
 
   function handleKeyDown(e: KeyboardEvent<HTMLDivElement>) {
@@ -40,11 +42,11 @@ export default function ChatEntrada({ valor, onChange, onEnviar, enviando, input
             htmlInput: {
               maxLength: MAXIMO_PERGUNTA,
               "aria-label": "Sua pergunta para o assistente",
-              "data-testid": "chat-input",
+              "data-testid": `${prefixo}-input`,
             },
           }}
         />
-        <Typography variant="caption" sx={{ color: "text.secondary", display: "block", textAlign: "right" }} data-testid="chat-contador">
+        <Typography variant="caption" sx={{ color: "text.secondary", display: "block", textAlign: "right" }} data-testid={`${prefixo}-contador`}>
           {valor.length}/{MAXIMO_PERGUNTA}
         </Typography>
       </Box>
@@ -54,7 +56,7 @@ export default function ChatEntrada({ valor, onChange, onEnviar, enviando, input
         onClick={onEnviar}
         disabled={!podeEnviar}
         aria-label="Enviar pergunta"
-        data-testid="chat-enviar"
+        data-testid={`${prefixo}-enviar`}
       >
         Enviar
       </Button>

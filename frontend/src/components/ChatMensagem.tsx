@@ -3,6 +3,7 @@ import Typography from "@mui/material/Typography";
 import ChatLivroCard from "./ChatLivroCard";
 import ChatFeedback from "./ChatFeedback";
 import ChatSugestoesPreferencia from "./ChatSugestoesPreferencia";
+import { useChatVariante } from "../contexts/ChatVarianteContext";
 import type { MensagemChatTela } from "../types/Chat";
 import type { SugestaoPreferencia } from "../types/Preferencia";
 
@@ -14,12 +15,13 @@ interface ChatMensagemProps {
 
 // Cliente à direita, assistente à esquerda (com os livros indicados, sugestões de preferência e o feedback)
 export default function ChatMensagem({ mensagem, onAvaliar, onSalvarPreferencia }: ChatMensagemProps) {
+  const { prefixo } = useChatVariante();
   const doCliente = mensagem.papel === "cliente";
 
   return (
     <Box
       sx={{ alignSelf: doCliente ? "flex-end" : "flex-start", maxWidth: { xs: "92%", md: "75%" } }}
-      data-testid={doCliente ? "chat-mensagem-cliente" : "chat-mensagem-assistente"}
+      data-testid={doCliente ? `${prefixo}-mensagem-cliente` : `${prefixo}-mensagem-assistente`}
     >
       <Typography variant="caption" sx={{ color: "text.secondary", display: "block", textAlign: doCliente ? "right" : "left" }}>
         {doCliente ? "Você" : "Assistente"}

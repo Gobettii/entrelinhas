@@ -4,6 +4,7 @@ import Button from "@mui/material/Button";
 import Typography from "@mui/material/Typography";
 import ThumbUpOutlinedIcon from "@mui/icons-material/ThumbUpOutlined";
 import ThumbDownOutlinedIcon from "@mui/icons-material/ThumbDownOutlined";
+import { useChatVariante } from "../contexts/ChatVarianteContext";
 
 interface ChatFeedbackProps {
   util: boolean | null;
@@ -12,6 +13,7 @@ interface ChatFeedbackProps {
 }
 
 export default function ChatFeedback({ util, onAvaliar }: ChatFeedbackProps) {
+  const { prefixo } = useChatVariante();
   const [enviando, setEnviando] = useState(false);
   const [confirmado, setConfirmado] = useState(false);
 
@@ -33,7 +35,7 @@ export default function ChatFeedback({ util, onAvaliar }: ChatFeedbackProps) {
         disabled={enviando}
         aria-pressed={util === true}
         aria-label="Marcar esta resposta como útil"
-        data-testid="chat-feedback-util"
+        data-testid={`${prefixo}-feedback-util`}
       >
         Útil
       </Button>
@@ -45,12 +47,12 @@ export default function ChatFeedback({ util, onAvaliar }: ChatFeedbackProps) {
         disabled={enviando}
         aria-pressed={util === false}
         aria-label="Marcar esta resposta como não útil"
-        data-testid="chat-feedback-nao-util"
+        data-testid={`${prefixo}-feedback-nao-util`}
       >
         Não útil
       </Button>
       {confirmado && (
-        <Typography variant="caption" sx={{ color: "text.secondary" }} role="status" data-testid="chat-feedback-confirmacao">
+        <Typography variant="caption" sx={{ color: "text.secondary" }} role="status" data-testid={`${prefixo}-feedback-confirmacao`}>
           Obrigado pelo feedback
         </Typography>
       )}

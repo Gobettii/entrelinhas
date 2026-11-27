@@ -19,8 +19,8 @@ import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
 
 interface Analise {
-  inicio: string;
-  fim: string;
+  inicio: string; // yyyy-MM-dd
+  fim: string;    // yyyy-MM-dd
   meses: string[]; // yyyy-MM
   series: { categoria: string; valores: number[] }[];
 }
@@ -44,15 +44,26 @@ function formatarMes(mes: string) {
   return `${NOMES_MESES[Number(numero) - 1]}/${ano}`;
 }
 
-// Mês atual e 11 meses antes (12 meses), no formato yyyy-MM
-function periodoPadrao() {
-  const hoje = new Date();
-  const fim = new Date(hoje.getFullYear(), hoje.getMonth(), 1);
-  const inicio = new Date(hoje.getFullYear(), hoje.getMonth() - 11, 1);
-  const paraTexto = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-  return { inicio: paraTexto(inicio), fim: paraTexto(fim) };
+// "2026-01-15" -> "15/01/2026"
+function formatarData(data: string) {
+  const [ano, mes, dia] = data.split("-");
+  return `${dia}/${mes}/${ano}`;
 }
 
+// Do dia 1 de 11 meses atrás até hoje (12 meses), no formato yyyy-MM-dd
+function periodoPadrao() {
+  const hoje = new Date();
+  const inicio = new Date(hoje.getFullYear(), hoje.getMonth() - 11, 1);
+  const paraTexto = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return { inicio: paraTexto(inicio), fim: paraTexto(hoje) };
+}
+
+// Categorias criadas pelos testes Cypress: não aparecem na tela (a API continua aceitando)
+// "Cypress Análise": cenários 5 e 6 da análise | "Teste": livros dos testes do ciclo de venda
+const CATEGORIAS_TESTE_CYPRESS = ["Cypress Análise", "Teste"];
+
+// Meses do calendário que o período toca (RN0072); datas em yyyy-MM-dd
 function mesesEntre(inicio: string, fim: string) {
   const [ai, mi] = inicio.split("-").map(Number);
   const [af, mf] = fim.split("-").map(Number);
@@ -86,7 +97,7 @@ export default function GraficoAnalise() {
 
   useEffect(() => {
     api.get("/categorias")
-      .then(({ data }) => setCategorias(data))
+      .then(({ data }) => setCategorias((data as string[]).filter((c) => !CATEGORIAS_TESTE_CYPRESS.includes(c))))
       .catch((err) => setErro(mensagemDeErro(err, "Não foi possível carregar as categorias.")));
   }, []);
 
@@ -141,7 +152,7 @@ export default function GraficoAnalise() {
         <Box sx={{ display: "flex", gap: 2, flexWrap: "wrap", marginBottom: 2 }}>
           <TextField
             label="Início"
-            type="month"
+            type="date"
             size="small"
             value={inicio}
             onChange={(e) => setInicio(e.target.value)}
@@ -149,7 +160,7 @@ export default function GraficoAnalise() {
           />
           <TextField
             label="Fim"
-            type="month"
+            type="date"
             size="small"
             value={fim}
             onChange={(e) => setFim(e.target.value)}
@@ -188,7 +199,7 @@ export default function GraficoAnalise() {
         <>
           <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: 1 }}>
             <Typography variant="subtitle1">
-              {formatarMes(analise.inicio)} a {formatarMes(analise.fim)}
+              {formatarData(analise.inicio)} a {formatarData(analise.fim)}
             </Typography>
             {tempoMs !== null && (
               <Typography variant="caption" color="text.secondary" data-testid="tempo-consulta" data-ms={tempoMs}>

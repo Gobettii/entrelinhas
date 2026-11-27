@@ -1,6 +1,7 @@
 // Análise de vendas por categoria (entrega de 10/11/2026)
 // RF0055 (histórico por período) | RF0056 (fim não anterior ao início) | RF0057 (categorias para comparação)
 // RN0071 (agrupamento por mês) | RN0072 (1 a 24 meses) | RN0073 (mês sem venda = R$ 0,00) | RNF0011 (até 1 s)
+// Período com dia (decisão declarada): início e fim em yyyy-MM-dd, eixo por mês; a API também aceita yyyy-MM (mês inteiro).
 // Critério do professor: só compras ENTREGUE entram no cálculo (o DRS, na RN0074, incluiria APROVADA e EM TRANSPORTE).
 // Massa de dados: POST /api/dev/seed-analise (só em Development, idempotente).
 
@@ -58,6 +59,12 @@ function mesAtual() {
     .format(new Date());
 }
 
+// Data (yyyy-MM-dd) no horário de Brasília, deslocada em dias a partir de hoje
+function dataBrasilia(deslocamentoDias = 0) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" })
+    .format(new Date(Date.now() + deslocamentoDias * 24 * 60 * 60 * 1000));
+}
+
 // categorias=A&categorias=B (o qs do cy.request não repete o parâmetro)
 function consultar(inicio: string, fim: string, categorias: string[]) {
   const parametros = new URLSearchParams({ inicio, fim });
@@ -80,6 +87,13 @@ const CATEGORIA_TESTE = "Cypress Análise";
 
 function valorNoMes(mes: string) {
   return consultar(mes, mes, [CATEGORIA_TESTE]).then((r) => valoresDe(r.body as Analise, CATEGORIA_TESTE)[0]);
+}
+
+function valorNoPeriodo(inicio: string, fim: string) {
+  return consultar(inicio, fim, [CATEGORIA_TESTE]).then((r) => {
+    expect(r.status, `consulta de ${inicio} a ${fim}`).to.equal(200);
+    return valoresDe(r.body as Analise, CATEGORIA_TESTE)[0];
+  });
 }
 
 function criarLivroDaAnalise(rotulo: string) {
@@ -322,6 +336,44 @@ describe("Análise de vendas - consulta por categoria e período", () => {
       expect(r.body).to.contain("ao menos uma categoria");
     });
   });
+
+  it("RF0055 / RF0056 - período com dia: a compra entra só no período que contém o dia da compra", () => {
+    // Datas com dia: fim um dia antes do início é recusado, início = fim (um único dia) é aceito
+    consultar("2026-01-10", "2026-01-09", ["Fantasia"]).then((r) => {
+      expect(r.status).to.equal(400);
+      expect(r.body).to.contain("não pode ser anterior");
+    });
+    consultar("2026-01-10", "2026-01-10", ["Fantasia"]).then((r) => {
+      expect(r.status).to.equal(200);
+      const analise = r.body as Analise;
+      expect(analise.inicio).to.equal("2026-01-10");
+      expect(analise.fim).to.equal("2026-01-10");
+      expect(analise.meses).to.deep.equal(["2026-01"]);
+    });
+    consultar("2026-01-31", "2026-02-01", ["Fantasia"]).its("body.meses").should("deep.equal", ["2026-01", "2026-02"]);
+    consultar("2025-01-15", "2026-12-31", ["Fantasia"]).its("status").should("equal", 200); // toca exatamente 24 meses
+    consultar("2025-01-31", "2027-01-01", ["Fantasia"]).its("body").should("contain", "de 1 a 24 meses"); // toca 25 meses
+
+    criarLivroDaAnalise("dia").then((livro) => {
+      criarCliente("dia").then((cliente) => {
+        const hoje = dataBrasilia(0);
+        const ontem = dataBrasilia(-1);
+        valorNoPeriodo(hoje, hoje).as("hojeAntes");
+        valorNoPeriodo(ontem, ontem).as("ontemAntes");
+
+        // Compra ENTREGUE hoje: 1 x R$ 26,00
+        comprar(cliente, livro, 1).then((pedido) => entregar(pedido));
+
+        // O período só de hoje inclui a compra; o período só de ontem não muda
+        cy.get<number>("@hojeAntes").then((antes) => {
+          valorNoPeriodo(hoje, hoje).should("equal", antes + livro.precoVenda);
+        });
+        cy.get<number>("@ontemAntes").then((antes) => {
+          valorNoPeriodo(ontem, ontem).should("equal", antes);
+        });
+      });
+    });
+  });
 });
 
 // ---------- Tela do administrador ----------
@@ -333,6 +385,7 @@ function abrirAnaliseComoAdmin(admin: Cliente) {
   cy.get('[data-testid="lista-categorias"]').should("contain", "Fantasia");
 }
 
+// Campos de data: yyyy-MM-dd
 function informarPeriodo(inicio: string, fim: string) {
   cy.get('[data-testid="input-analise-inicio"]').clear().type(inicio);
   cy.get('[data-testid="input-analise-fim"]').clear().type(fim);
@@ -363,7 +416,7 @@ describe("Análise de vendas - tela do administrador", () => {
     seedAnalise().then((seed) => {
       obterOuCriarAdmin().then((admin) => {
         abrirAnaliseComoAdmin(admin);
-        informarPeriodo("2026-01", "2026-06");
+        informarPeriodo("2026-01-01", "2026-06-30");
         marcarCategoria("Fantasia");
         marcarCategoria("Biografia");
         consultarNaTela();
@@ -385,7 +438,7 @@ describe("Análise de vendas - tela do administrador", () => {
     seedAnalise().then(() => {
       obterOuCriarAdmin().then((admin) => {
         abrirAnaliseComoAdmin(admin);
-        informarPeriodo("2025-11", "2026-09");
+        informarPeriodo("2025-11-01", "2026-09-30");
         marcarCategoria("Fantasia");
         marcarCategoria("Biografia");
         marcarCategoria("Poesia");
@@ -421,20 +474,20 @@ describe("Análise de vendas - tela do administrador", () => {
         abrirAnaliseComoAdmin(admin);
         marcarCategoria("Fantasia");
 
-        informarPeriodo("2026-01", "2026-03");
+        informarPeriodo("2026-01-01", "2026-03-31");
         consultarNaTela();
         cy.get('[data-testid^="linha-mes-"]').should("have.length", 3);
         conferirTabela(seed, "Fantasia", ["2026-01", "2026-02", "2026-03"]);
 
         // Novo início e novo fim: os meses e os valores acompanham
-        informarPeriodo("2025-11", "2026-01");
+        informarPeriodo("2025-11-01", "2026-01-31");
         consultarNaTela();
         cy.get('[data-testid^="linha-mes-"]').should("have.length", 3);
         cy.get('[data-testid="linha-mes-2025-11"]').should("exist");
         cy.get('[data-testid="linha-mes-2026-03"]').should("not.exist");
         conferirTabela(seed, "Fantasia", ["2025-11", "2025-12", "2026-01"]);
 
-        informarPeriodo("2025-11", "2026-09");
+        informarPeriodo("2025-11-01", "2026-09-30");
         consultarNaTela();
         cy.get('[data-testid^="linha-mes-"]').should("have.length", 11);
       });
@@ -446,17 +499,17 @@ describe("Análise de vendas - tela do administrador", () => {
       obterOuCriarAdmin().then((admin) => {
         abrirAnaliseComoAdmin(admin);
 
-        informarPeriodo("2026-06", "2026-01");
+        informarPeriodo("2026-06-01", "2026-01-31");
         marcarCategoria("Fantasia");
         consultarNaTela();
         cy.get('[data-testid="erro-analise"]').should("contain", "não pode ser anterior");
         cy.get('[data-testid="tabela-analise"]').should("not.exist");
 
-        informarPeriodo("2024-01", "2026-01");
+        informarPeriodo("2024-01-01", "2026-01-31");
         consultarNaTela();
         cy.get('[data-testid="erro-analise"]').should("contain", "de 1 a 24 meses");
 
-        informarPeriodo("2026-01", "2026-06");
+        informarPeriodo("2026-01-01", "2026-06-30");
         cy.get('[data-testid="checkbox-categoria-Fantasia"]').uncheck();
         consultarNaTela();
         cy.get('[data-testid="erro-analise"]').should("contain", "Selecione ao menos uma categoria");
@@ -494,7 +547,7 @@ describe("Análise de vendas - acesso", () => {
           // Administrador: a tela consulta com o cabeçalho X-Perfil: admin e recebe os dados
           cy.intercept("GET", "**/api/analise/vendas*").as("consultaAnalise");
           abrirAnaliseComoAdmin(admin);
-          informarPeriodo("2026-01", "2026-03");
+          informarPeriodo("2026-01-01", "2026-03-31");
           marcarCategoria("Fantasia");
           consultarNaTela();
           cy.wait("@consultaAnalise").then((chamada) => {

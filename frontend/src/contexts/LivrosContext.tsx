@@ -22,6 +22,12 @@ const CAPAS_POR_TITULO: Record<string, string> = {
   "1984": "https://covers.openlibrary.org/b/id/8579186-L.jpg",
   "Sapiens": "https://m.media-amazon.com/images/I/71-ghLb8qML._AC_UF1000,1000_QL80_.jpg",
   "O Pequeno Príncipe": "https://m.media-amazon.com/images/I/81TmOZIXvzL.jpg",
+  // URLs copiadas de services/LivrosMock.ts (testadas: 200 image/jpeg)
+  "O Hobbit": "https://covers.openlibrary.org/b/id/14849956-L.jpg",
+  "O Iluminado": "https://m.media-amazon.com/images/I/8147kKLLvOL._AC_UF1000,1000_QL80_AIweblab1381794,T1_.jpg",
+  "Orgulho e Preconceito": "https://covers.openlibrary.org/b/id/8094235-L.jpg",
+  "O Poder do Hábito": "https://covers.openlibrary.org/b/isbn/9788539004119-L.jpg",
+  "Duna": "https://covers.openlibrary.org/b/isbn/9788576573135-L.jpg",
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -43,6 +49,7 @@ interface LivrosContextType {
   livros: Livro[];
   carregando: boolean;
   recarregarLivros: () => Promise<void>;
+  capaPadrao: (titulo: string) => string; // placeholder, também usado quando a capa externa não carrega
 }
 
 const LivrosContext = createContext<LivrosContextType | null>(null);
@@ -68,7 +75,7 @@ export function LivrosProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <LivrosContext.Provider value={{ livros, carregando, recarregarLivros }}>
+    <LivrosContext.Provider value={{ livros, carregando, recarregarLivros, capaPadrao }}>
       {children}
     </LivrosContext.Provider>
   );

@@ -8,8 +8,10 @@ import CardActions from "@mui/material/CardActions";
 import Box from "@mui/material/Box";
 import { type Livro } from "../types/Livro";
 import { Link } from "react-router-dom";
+import { useLivros } from "../contexts/LivrosContext";
 
 export default function LivroCard({ livro }: { livro: Livro }) {
+  const { capaPadrao } = useLivros();
   const estoque = (livro as Partial<Record<"estoque", number>>).estoque;
   const indisponivel = estoque !== undefined && estoque <= 0;
 
@@ -27,6 +29,11 @@ export default function LivroCard({ livro }: { livro: Livro }) {
             component="img"
             image={livro.capa}
             alt={livro.titulo}
+            onError={(e: React.SyntheticEvent<HTMLImageElement>) => {
+              // capa externa não carregou: volta ao placeholder (só troca uma vez)
+              const reserva = capaPadrao(livro.titulo);
+              if (e.currentTarget.src !== reserva) e.currentTarget.src = reserva;
+            }}
             sx={{ height: "100%", width: "100%", objectFit: "contain" }}
           />
         </Box>

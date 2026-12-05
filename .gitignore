@@ -480,3 +480,13 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# Chatbot (RNF0044): dataset e modelo não vão para o repositório (contrato, seção 7)
+dataset-saida/
+*.jsonl
+*.gguf
+feedback-saida/
+dataset-v*/
+avaliacao-saida/
+
+docs/

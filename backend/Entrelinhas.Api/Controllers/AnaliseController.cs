@@ -17,6 +17,7 @@ public class AnaliseController : ControllerBase
 
     // RF0055 / RF0057: GET /api/analise/vendas?inicio=2026-01&fim=2026-06&categorias=A&categorias=B
     [HttpGet("vendas")]
+    [ExigePerfilAdmin]
     public async Task<IActionResult> Vendas(
         [FromQuery] string? inicio, [FromQuery] string? fim, [FromQuery] List<string>? categorias)
     {

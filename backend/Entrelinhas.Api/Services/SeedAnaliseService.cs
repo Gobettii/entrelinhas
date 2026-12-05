@@ -131,8 +131,8 @@ public class SeedAnaliseService : ISeedAnaliseService
         return new SeedAnaliseResponseDto
         {
             ClienteId = clienteId,
-            Inicio = AnaliseService.FormatarMes(PrimeiroMes),
-            Fim = AnaliseService.FormatarMes(PrimeiroMes.AddMonths(QuantidadeMeses - 1)),
+            Inicio = AnaliseService.FormatarData(PrimeiroMes),
+            Fim = AnaliseService.FormatarData(PrimeiroMes.AddMonths(QuantidadeMeses).AddDays(-1)),
             Categorias = ["Biografia", "Fantasia", "Poesia"],
             Esperado = esperado
         };

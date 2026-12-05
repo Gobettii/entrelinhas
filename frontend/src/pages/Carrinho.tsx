@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useCarrinho } from "../contexts/CarrinhoContext";
 import { useSessao } from "../contexts/SessaoContext";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useSnackbar } from "notistack";
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
@@ -32,13 +32,15 @@ export default function Carrinho() {
   } = useCarrinho();
   const { usuarioAtual } = useSessao();
   const navigate = useNavigate();
+  const location = useLocation();
   const { enqueueSnackbar } = useSnackbar();
   const [agora, setAgora] = useState(() => Date.now());
 
-  // A expiração é avaliada no servidor ao ler o carrinho
+  // A expiração é avaliada no servidor ao ler o carrinho. Relê a cada navegação até a página (location.key):
+  // numa troca rápida de telas o React Router pode interromper a transição sem desmontar este componente.
   useEffect(() => {
     recarregarCarrinho();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [location.key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const relogio = setInterval(() => setAgora(Date.now()), 1000);

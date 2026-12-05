@@ -9,8 +9,8 @@ public record SerieCategoriaDto
 // RF0055 / RF0057 / RN0071: vendas por categoria agrupadas por mês
 public record AnaliseVendasResponseDto
 {
-    public string Inicio { get; init; } = string.Empty; // yyyy-MM
-    public string Fim { get; init; } = string.Empty;    // yyyy-MM
+    public string Inicio { get; init; } = string.Empty; // yyyy-MM-dd
+    public string Fim { get; init; } = string.Empty;    // yyyy-MM-dd
     public List<string> Meses { get; init; } = new();   // yyyy-MM, do início ao fim
     public List<SerieCategoriaDto> Series { get; init; } = new();
 }
@@ -18,8 +18,8 @@ public record AnaliseVendasResponseDto
 public record SeedAnaliseResponseDto
 {
     public int ClienteId { get; init; }
-    public string Inicio { get; init; } = string.Empty;
-    public string Fim { get; init; } = string.Empty;
+    public string Inicio { get; init; } = string.Empty; // yyyy-MM-dd: 1º dia do primeiro mês da massa
+    public string Fim { get; init; } = string.Empty;    // yyyy-MM-dd: último dia do último mês da massa
     public List<string> Categorias { get; init; } = new();
     // Total ENTREGUE esperado por categoria e mês (yyyy-MM), calculado a partir dos pedidos da massa
     public Dictionary<string, Dictionary<string, decimal>> Esperado { get; init; } = new();

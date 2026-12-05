@@ -14,6 +14,8 @@ public interface IAnaliseService
 }
 
 // RF0055 / RF0056 / RF0057 / RN0071 / RN0072 / RN0073: histórico de vendas por categoria e mês
+// Período com dia (decisão declarada): início e fim em yyyy-MM-dd, o agrupamento continua por mês.
+// Também aceita yyyy-MM (mês inteiro: início no dia 1, fim no último dia do mês).
 public class AnaliseService : IAnaliseService
 {
     // O mês de uma compra é o do horário de Brasília (decisão declarada)
@@ -30,11 +32,14 @@ public class AnaliseService : IAnaliseService
     public async Task<AnaliseVendasResponseDto> VendasPorCategoriaAsync(string? inicio, string? fim, IEnumerable<string>? categorias)
     {
         // ---------- Validações (RF0056, RN0072, RF0057) ----------
-        var mesInicio = LerMes(inicio, "início");
-        var mesFim = LerMes(fim, "fim");
-        if (mesFim < mesInicio)
+        var dataInicio = LerData(inicio, "início", fimDoPeriodo: false);
+        var dataFim = LerData(fim, "fim", fimDoPeriodo: true);
+        if (dataFim < dataInicio)
             throw new ValidacaoException("A data de fim não pode ser anterior à data de início.");
 
+        // RN0072: meses do calendário que o período toca (o 1º e o último podem ser parciais)
+        var mesInicio = new DateOnly(dataInicio.Year, dataInicio.Month, 1);
+        var mesFim = new DateOnly(dataFim.Year, dataFim.Month, 1);
         var quantidadeMeses = (mesFim.Year * 12 + mesFim.Month) - (mesInicio.Year * 12 + mesInicio.Month) + 1;
         if (quantidadeMeses > MaximoMeses)
             throw new ValidacaoException($"O período deve ter de 1 a {MaximoMeses} meses. O período informado tem {quantidadeMeses} meses.");
@@ -47,10 +52,10 @@ public class AnaliseService : IAnaliseService
         if (selecionadas.Count == 0)
             throw new ValidacaoException("Selecione ao menos uma categoria.");
 
-        // ---------- Período em UTC: do 1º dia do início ao 1º dia do mês seguinte ao fim, no horário de Brasília ----------
+        // ---------- Período em UTC: de 00:00 do início até 00:00 do dia seguinte ao fim, no horário de Brasília ----------
         var fuso = TimeZoneInfo.FindSystemTimeZoneById(FusoHorario);
-        var inicioUtc = TimeZoneInfo.ConvertTimeToUtc(mesInicio.ToDateTime(TimeOnly.MinValue), fuso);
-        var fimUtc = TimeZoneInfo.ConvertTimeToUtc(mesFim.AddMonths(1).ToDateTime(TimeOnly.MinValue), fuso);
+        var inicioUtc = TimeZoneInfo.ConvertTimeToUtc(dataInicio.ToDateTime(TimeOnly.MinValue), fuso);
+        var fimUtc = TimeZoneInfo.ConvertTimeToUtc(dataFim.AddDays(1).ToDateTime(TimeOnly.MinValue), fuso);
 
         // ---------- RNF0011: uma única consulta agrupada no banco (categoria, mês) ----------
         // Só compras ENTREGUE (critério do professor); valor = preço unitário x quantidade, sem frete e sem cupom
@@ -86,8 +91,8 @@ public class AnaliseService : IAnaliseService
 
         return new AnaliseVendasResponseDto
         {
-            Inicio = FormatarMes(mesInicio),
-            Fim = FormatarMes(mesFim),
+            Inicio = FormatarData(dataInicio),
+            Fim = FormatarData(dataFim),
             Meses = meses.Select(FormatarMes).ToList(),
             Series = series
         };
@@ -102,14 +107,19 @@ public class AnaliseService : IAnaliseService
 
     // ---------- auxiliares ----------
 
-    private static DateOnly LerMes(string? valor, string campo)
+    // yyyy-MM-dd; yyyy-MM vale como o mês inteiro (dia 1 no início, último dia no fim)
+    private static DateOnly LerData(string? valor, string campo, bool fimDoPeriodo)
     {
         if (string.IsNullOrWhiteSpace(valor))
             throw new ValidacaoException($"Informe a data de {campo}.");
-        if (!DateOnly.TryParseExact(valor.Trim() + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var mes))
-            throw new ValidacaoException($"A data de {campo} deve estar no formato mês/ano (yyyy-MM).");
-        return mes;
+        var texto = valor.Trim();
+        if (DateOnly.TryParseExact(texto, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var data))
+            return data;
+        if (DateOnly.TryParseExact(texto + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var mes))
+            return fimDoPeriodo ? mes.AddMonths(1).AddDays(-1) : mes;
+        throw new ValidacaoException($"A data de {campo} deve estar no formato dia/mês/ano (yyyy-MM-dd).");
     }
 
     public static string FormatarMes(DateOnly mes) => mes.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+    public static string FormatarData(DateOnly data) => data.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 }

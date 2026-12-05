@@ -13,8 +13,8 @@ import Pagamento from './pages/Pagamento'
 import PainelAdmin from './pages/PainelAdmin'
 import RotaAdmin from './components/RotaAdmin'
 import Cupons from './pages/Cupons'
-import ChatbotWidget from './components/ChatbotWidget'
-import { useSessao } from './contexts/SessaoContext'
+import RotaCliente from './components/RotaCliente'
+import AssistenteLeitura from './pages/AssistenteLeitura'
 import GraficoAnalise from './pages/GraficoAnalise'
 import PedidosDoCliente from './pages/PedidosDoCliente'
 import GerenciarCupons from './pages/GerenciarCupons'
@@ -23,9 +23,9 @@ import Home from './pages/Home'
 import LivroDetalhe from './pages/LivroDetalhe'
 import ConfirmacaoPedido from './pages/ConfirmacaoPedido'
 import AdminTrocas from './pages/AdminTrocas'
+import ChatWidget from './components/ChatWidget'
 
 function App() {
-    const { usuarioAtual } = useSessao();
   return (
     <>
       <NavBar />
@@ -38,6 +38,7 @@ function App() {
         <Route path="/admin/pedidos" element={<RotaAdmin><PainelAdmin /></RotaAdmin>} />
         <Route path="/admin/trocas" element={<RotaAdmin><AdminTrocas /></RotaAdmin>} />
         <Route path="/cupons" element={<RotaProtegida><Cupons /></RotaProtegida>} />
+        <Route path="/assistente" element={<RotaCliente><AssistenteLeitura /></RotaCliente>} />
         <Route path="/checkout/pagamento" element={<RotaProtegida><Pagamento /></RotaProtegida>} />
         <Route path="/checkout/confirmacao" element={<RotaProtegida><ConfirmacaoPedido /></RotaProtegida>} />
         <Route path="/checkout/endereco" element={<SelecionarEndereco />} />
@@ -52,7 +53,7 @@ function App() {
         <Route path="*" element={<h1>404 - Página não encontrada</h1>} />
       </Routes>
       </Box>
-      {usuarioAtual && !usuarioAtual.admin && <ChatbotWidget />}
+      <ChatWidget />
     </>
   )
 }

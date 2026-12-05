@@ -25,6 +25,7 @@ import EditIcon from "@mui/icons-material/Edit";
 import AddIcon from "@mui/icons-material/Add";
 import DeleteForeverIcon from "@mui/icons-material/DeleteForever";
 import MeuPedidoCard from "../components/MeusPedidosCard";
+import PreferenciasLeitura from "../components/PreferenciasLeitura";
 
 const enderecoVazio = {
   tag: "", logradouro: "", numero: "", bairro: "", cidade: "", estado: "", cep: "",
@@ -175,6 +176,8 @@ export default function Perfil() {
               </Paper>
             </Grid>
           </Grid>
+
+          {!usuarioAtual.admin && <PreferenciasLeitura clienteId={Number(usuarioAtual.id)} />}
 
           <Paper elevation={0} sx={{ padding: 2.5, border: "1px solid", borderColor: "error.main", marginTop: 3 }}>
             <Typography variant="h6" sx={{ marginBottom: 1, color: "error.main" }}>Zona de risco</Typography>
